@@ -1,0 +1,104 @@
+# =============================================================================
+# Environment & secrets
+# =============================================================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# =============================================================================
+# Python
+# =============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Testing, linting & typing caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+nosetests.xml
+
+# Local databases & uploaded runtime files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+backend/data/uploads/*
+!backend/data/uploads/.gitkeep
+
+# Explicitly preserve sample benchmark dataset & PDF fixture
+!backend/data/sample/sample_architecture.pdf
+!backend/data/sample/golden_dataset.json
+
+# =============================================================================
+# Node / Frontend
+# =============================================================================
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+dist-ssr/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+.vite/
+
+# Explicitly preserve lockfile for reproducible CI & Docker builds
+!frontend/package-lock.json
+
+# =============================================================================
+# Docker & local volumes
+# =============================================================================
+pgdata/
+docker-compose.override.yml
+
+# =============================================================================
+# IDEs & OS
+# =============================================================================
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# TypeScript build cache
+*.tsbuildinfo

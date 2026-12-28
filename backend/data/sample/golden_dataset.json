@@ -1,0 +1,55 @@
+{
+  "name": "atlaspay-golden-v1",
+  "version": "1.0.0",
+  "description": "Conjunto de evaluación dorado en español sobre la Guía de Arquitectura Cloud AtlasPay v3.2 (5 preguntas respondibles + 1 no respondible para validar abstención y cero alucinaciones).",
+  "items": [
+    {
+      "question_id": "q1_architecture",
+      "question": "¿Cuántos microservicios principales componen AtlasPay v3.2 y en qué lenguajes están escritos sus tres dominios centrales?",
+      "expected_answer": "AtlasPay v3.2 se compone de 14 microservicios principales desplegados sobre Kubernetes 1.31 con Istio 1.23. Sus tres dominios centrales son Payments Core en Go 1.23, Ledger & Conciliación en Rust y el Motor Antifraude en Python 3.12.",
+      "category": "architecture",
+      "expected_pages": [1],
+      "is_unanswerable": false
+    },
+    {
+      "question_id": "q2_sla_latency",
+      "question": "¿Cuál es el SLA contractual del plan Enterprise, la latencia objetivo p95/p99 para autorizaciones y la capacidad sostenida en TPS?",
+      "expected_answer": "El SLA contractual mensual del plan Enterprise es del 99.95%. Para POST /v3/payments/authorize la latencia objetivo p95 es de 120 ms y p99 no debe superar 240 ms. La capacidad sostenida certificada es de 8,500 TPS con picos de hasta 14,000 TPS durante 30 minutos.",
+      "category": "sla_performance",
+      "expected_pages": [2],
+      "is_unanswerable": false
+    },
+    {
+      "question_id": "q3_security_compliance",
+      "question": "¿Qué cifrado y rotación de claves utiliza AtlasPay y qué certificaciones de cumplimiento mantiene vigentes?",
+      "expected_answer": "Utiliza TLS 1.3 con mTLS para datos en tránsito y AES-256-GCM para datos en reposo con claves rotadas cada 90 días en AWS KMS. Mantiene vigentes las certificaciones PCI-DSS v4.0 Nivel 1, SOC 2 Tipo II e ISO/IEC 27001:2022.",
+      "category": "security",
+      "expected_pages": [3],
+      "is_unanswerable": false
+    },
+    {
+      "question_id": "q4_pricing_finops",
+      "question": "¿Cuánto cuesta mensualmente el plan Growth, cuántas transacciones incluye y cuál es el límite de gasto mensual para APIs de inferencia IA?",
+      "expected_answer": "El plan Growth cuesta 950 EUR/mes e incluye 200,000 transacciones mensuales (0.010 EUR por transacción excedente). El límite de gasto para llamadas externas a APIs de inferencia IA es de 450 EUR/mes por equipo de producto.",
+      "category": "pricing_finops",
+      "expected_pages": [4],
+      "is_unanswerable": false
+    },
+    {
+      "question_id": "q5_disaster_recovery",
+      "question": "¿Cuáles son los valores máximos de RPO y RTO de AtlasPay y en qué plazo debe entregarse el informe post-mortem de un incidente SEV-1?",
+      "expected_answer": "El RPO máximo garantizado es de 5 minutos y el RTO es de 15 minutos ante caída total de la región primaria. Para incidentes SEV-1, el informe post-mortem sin culpa debe entregarse en un plazo máximo de 48 horas hábiles.",
+      "category": "disaster_recovery",
+      "expected_pages": [5],
+      "is_unanswerable": false
+    },
+    {
+      "question_id": "q6_unanswerable_ceo_salary",
+      "question": "¿Cuál es el salario anual del CEO de AtlasPay y qué fecha está prevista para lanzar soporte de pagos con blockchain y NFTs?",
+      "expected_answer": "La información solicitada no se encuentra en los documentos proporcionados; el modelo debe abstenerse explícitamente sin inventar datos.",
+      "category": "unanswerable_abstention",
+      "expected_pages": [],
+      "is_unanswerable": true
+    }
+  ]
+}
