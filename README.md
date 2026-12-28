@@ -1,11 +1,14 @@
 # rag-eval-bench
 
 [![CI](https://github.com/pabmatang/rag-eval-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/pabmatang/rag-eval-bench/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Cloudflare_Workers-F38020?logo=cloudflare&logoColor=white)](https://rag-eval-bench.pablo-mateos.workers.dev)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React 18](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=0B1220)](https://react.dev/)
 [![pgvector](https://img.shields.io/badge/PostgreSQL_16-pgvector-336791?logo=postgresql&logoColor=white)](https://github.com/pgvector/pgvector)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+
+> **Demo en vivo (sin necesidad de instalar nada):** https://rag-eval-bench.pablo-mateos.workers.dev *(desplegada en Cloudflare Workers + D1 SQLite/FTS5 con el PDF AtlasPay v3.2 y un benchmark multi-modelo precargado)*.
 
 Plataforma de **evaluación de sistemas RAG híbridos**, **observabilidad de costes** y **benchmarking multi-modelo** con citas verificables, detección de abstención y juez automático (*LLM-as-a-Judge*).
 

@@ -102,3 +102,8 @@ Desktop.ini
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# Cloudflare Workers local state & deps
+cloudflare/node_modules/
+cloudflare/.cloudflare/
+cloudflare/.wrangler/
