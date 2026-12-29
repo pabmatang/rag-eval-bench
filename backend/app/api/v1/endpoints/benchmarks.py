@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import (
     MODEL_CATALOG,
     get_settings,
+    is_real_api_key,
     resolve_openai_compatible_credentials,
 )
 from app.domain.evaluation.runner import (
@@ -78,7 +79,7 @@ async def list_models() -> ModelCatalogResponse:
                 settings,
                 entry.model_id,
             )
-            available = bool(api_key and api_key.strip())
+            available = is_real_api_key(api_key)
             models.append(
                 ModelInfo(
                     model_id=entry.model_id,

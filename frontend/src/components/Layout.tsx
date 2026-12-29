@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type { HealthResponse } from '../types/api';
+import { formatShortModel } from '../utils/format';
 
 export type NavRoute = 'copilot' | 'documents' | 'benchmarks' | 'results';
 
@@ -226,7 +227,7 @@ export function Layout({
                 </span>
               </div>
               <div className="mt-1 truncate text-xs font-semibold text-slate-800" title={health.default_model}>
-                {health.default_model}
+                {formatShortModel(health.default_model)}
               </div>
               <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500">
                 <Activity className="h-3 w-3 text-brand-500" />

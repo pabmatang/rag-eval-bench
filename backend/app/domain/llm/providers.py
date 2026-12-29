@@ -14,6 +14,7 @@ import httpx
 from app.core.config import (
     Settings,
     get_settings,
+    is_real_api_key,
     resolve_openai_compatible_credentials,
 )
 from app.domain.evaluation.deterministic import detect_abstention
@@ -81,7 +82,7 @@ async def validate_provider_available(
         return
     if selected == "openai_compatible":
         _api_base, api_key, required_env = resolve_openai_compatible_credentials(cfg, model_id)
-        if not api_key or not api_key.strip():
+        if not is_real_api_key(api_key):
             raise ProviderUnavailableError(
                 f"El modelo real '{model_id}' no está disponible porque falta la variable "
                 f"de entorno {required_env}. Configúrala o elige un modelo Mock.",
@@ -684,7 +685,7 @@ class OllamaProvider(LLMProvider):
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "options": {"temperature": temperature},
+            "options": {"temperature": temperature, "num_predict": 768},
         }
         if json_mode:
             body["format"] = "json"
@@ -737,6 +738,7 @@ class OpenAICompatibleProvider(LLMProvider):
         body: dict[str, Any] = {
             "model": model_id,
             "temperature": temperature,
+            "max_tokens": 768,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},

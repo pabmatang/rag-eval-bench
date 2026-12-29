@@ -610,7 +610,7 @@ export function ResultsPage({
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={qualityBarData}
-                    margin={{ top: 10, right: 12, bottom: rotateXAxis ? 48 : 12, left: 0 }}
+                    margin={{ top: 10, right: 16, bottom: rotateXAxis ? 56 : 12, left: 32 }}
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
                     <XAxis
@@ -685,7 +685,7 @@ export function ResultsPage({
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={latencyBarData}
-                    margin={{ top: 10, right: 12, bottom: rotateXAxis ? 48 : 12, left: 0 }}
+                    margin={{ top: 10, right: 16, bottom: rotateXAxis ? 56 : 12, left: 32 }}
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
                     <XAxis

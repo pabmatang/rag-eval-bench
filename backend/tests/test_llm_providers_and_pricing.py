@@ -186,7 +186,7 @@ async def test_ollama_provider_with_mock_transport(monkeypatch: pytest.MonkeyPat
     assert body["model"] == "llama3.2"
     assert body["stream"] is False
     assert body["format"] == "json"
-    assert body["options"] == {"temperature": 0.2}
+    assert body["options"] == {"temperature": 0.2, "num_predict": 768}
     assert body["messages"][0]["role"] == "system"
     assert body["messages"][1]["content"] == "What is the SLA?"
 

@@ -242,6 +242,37 @@ class Settings(BaseSettings):
         return []
 
 
+_PLACEHOLDER_PREFIXES = (
+    "your_",
+    "your-",
+    "replace_me",
+    "replace-me",
+    "changeme",
+    "placeholder",
+    "example",
+    "sk-...",
+    "gsk-...",
+    "sk-your",
+    "gsk-your",
+    "aq.your",
+    "<",
+    "xxx",
+)
+
+
+def is_real_api_key(value: str | None) -> bool:
+    """Return True only when value looks like a configured secret, not a template placeholder."""
+    if not value:
+        return False
+    stripped = value.strip()
+    if len(stripped) < 12:
+        return False
+    lower = stripped.lower()
+    if lower in {"none", "null", "todo", "tbd", "changeme", "replace_me"}:
+        return False
+    return not lower.startswith(_PLACEHOLDER_PREFIXES)
+
+
 def resolve_openai_compatible_credentials(
     settings: Settings,
     model_id: str | None = None,

@@ -713,6 +713,7 @@ async function generateAnswer(env, modelId, provider, question, retrievedChunks)
         { role: 'user', content: userPrompt },
       ],
       temperature: 0.1,
+      max_tokens: 768,
     });
     const text =
       (typeof result?.response === 'string' && result.response) ||
@@ -746,6 +747,7 @@ async function generateAnswer(env, modelId, provider, question, retrievedChunks)
       body: JSON.stringify({
         model: modelId,
         temperature: 0.1,
+        max_tokens: 768,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: `CONTEXTO:\n${contextBlock}\n\nPREGUNTA:\n${question}` },
