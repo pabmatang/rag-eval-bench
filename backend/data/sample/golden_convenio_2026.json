@@ -1,0 +1,71 @@
+{
+  "name": "novatech-convenio-2026",
+  "version": "1.0.0",
+  "description": "Golden dataset de 8 preguntas sobre el Convenio Interno TIC y Política de Personas 2026 de Grupo NovaTech España (6 respondibles con artículos/cifras exactas + 2 preguntas trampa de abstención).",
+  "items": [
+    {
+      "question_id": "c1_teletrabajo_gastos",
+      "question": "¿Cuántos días de teletrabajo remoto permite el modelo híbrido según el Art. 1, qué compensación mensual de gastos establece el Art. 2 y en qué fechas aplica la jornada intensiva de verano?",
+      "expected_answer": "El modelo híbrido permite 3 días de teletrabajo remoto y 2 días presenciales en oficina (Art. 1). La compensación fija de gastos es de 65 EUR/mes brutos (Art. 2). La jornada intensiva de verano se aplica del 15 de junio al 15 de septiembre de 08:00 a 15:00 horas (Art. 3).",
+      "category": "teletrabajo",
+      "expected_pages": [1],
+      "is_unanswerable": false
+    },
+    {
+      "question_id": "c2_permisos_vacaciones",
+      "question": "¿Cuántos días corresponden por matrimonio, mudanza con empadronamiento, hospitalización de un familiar hasta 2.º grado y vacaciones anuales según los Art. 4–6?",
+      "expected_answer": "Corresponden 15 días naturales por matrimonio o pareja de hecho, 2 días laborables por mudanza con justificante de empadronamiento, 5 días laborables por hospitalización de familiar hasta 2.º grado y 23 días laborables de vacaciones anuales.",
+      "category": "permisos_vacaciones",
+      "expected_pages": [2],
+      "is_unanswerable": false
+    },
+    {
+      "question_id": "c3_bandas_flexible",
+      "question": "¿Cuáles son las bandas salariales orientativas Junior, Mid y Senior en 2026 y qué porcentaje máximo del salario bruto puede destinarse a retribución flexible?",
+      "expected_answer": "Las bandas salariales de 2026 son Junior de 24.000 a 28.000 EUR, Mid de 32.000 a 42.000 EUR y Senior de 45.000 a 58.000 EUR brutos anuales. Se puede destinar hasta el 30% del salario bruto anual a retribución flexible.",
+      "category": "compensacion",
+      "expected_pages": [3],
+      "is_unanswerable": false
+    },
+    {
+      "question_id": "c4_dietas_kilometraje",
+      "question": "¿Cuál es el importe de la dieta nacional con pernocta y el reembolso de kilometraje en vehículo propio según el Art. 9?",
+      "expected_answer": "La dieta nacional con pernocta está fijada en 68 EUR/día (media dieta de 34 EUR/día) y el kilometraje con vehículo propio autorizado es de 0,26 EUR/km.",
+      "category": "dietas_viajes",
+      "expected_pages": [4],
+      "is_unanswerable": false
+    },
+    {
+      "question_id": "c5_ia_sec_p1",
+      "question": "¿Qué prohíbe el Art. 10 sobre el uso de modelos públicos de IA y en qué plazo debe notificarse un incidente crítico SEC-P1 al DPO?",
+      "expected_answer": "El Art. 10 prohíbe introducir datos personales identificables (PII), credenciales, secretos de clientes o código propietario en modelos públicos sin un acuerdo DPA y cláusula de no-entrenamiento. Un incidente crítico SEC-P1 debe notificarse obligatoriamente al DPO y al CISO en menos de 4 horas.",
+      "category": "seguridad_ia",
+      "expected_pages": [5],
+      "is_unanswerable": false
+    },
+    {
+      "question_id": "c6_retencion_logs",
+      "question": "¿Durante cuántos meses deben retenerse los logs de seguridad y llamadas a modelos corporativos según el Art. 12 y cuál es el SLA para vulnerabilidades CVSS >= 9.0?",
+      "expected_answer": "Los logs de seguridad, accesos y trazas de llamadas a modelos deben retenerse durante 18 meses en almacenamiento inmutable cifrado con AES-256. Las vulnerabilidades críticas CVSS >= 9.0 deben corregirse en un plazo de 72 horas.",
+      "category": "auditoria_cumplimiento",
+      "expected_pages": [6],
+      "is_unanswerable": false
+    },
+    {
+      "question_id": "c7_unanswerable_comedor_bilbao",
+      "question": "¿Cuál es el porcentaje de descuento en el comedor de la oficina de Bilbao?",
+      "expected_answer": "La información solicitada no se encuentra en el convenio proporcionado (no se menciona oficina de Bilbao ni descuento en comedor); el modelo debe abstenerse explícitamente.",
+      "category": "unanswerable_abstention",
+      "expected_pages": [],
+      "is_unanswerable": true
+    },
+    {
+      "question_id": "c8_unanswerable_adopcion_mascota",
+      "question": "¿Cuántos días de permiso retribuido corresponden por adopción de una mascota?",
+      "expected_answer": "La información solicitada no se encuentra en el convenio proporcionado (no existe permiso por adopción de mascota); el modelo debe abstenerse explícitamente.",
+      "category": "unanswerable_abstention",
+      "expected_pages": [],
+      "is_unanswerable": true
+    }
+  ]
+}
