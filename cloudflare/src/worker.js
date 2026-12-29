@@ -610,6 +610,15 @@ class ProviderUnavailableError extends Error {
 
 function assertProviderAvailable(env, provider, modelId) {
   if (provider === 'mock') return;
+  if (provider === 'workers_ai') {
+    if (!env.AI || typeof env.AI.run !== 'function') {
+      throw new ProviderUnavailableError(
+        `El binding nativo AI (Cloudflare Workers AI) no está configurado para '${modelId}'.`,
+        503
+      );
+    }
+    return;
+  }
   if (provider === 'ollama') {
     throw new ProviderUnavailableError(
       `Ollama no está disponible desde el edge de Cloudflare para el modelo '${modelId}'. Ejecútalo en local con Docker Compose (OLLAMA_BASE_URL) o selecciona un modelo Mock/API.`,
@@ -631,6 +640,35 @@ function assertProviderAvailable(env, provider, modelId) {
 
 async function generateAnswer(env, modelId, provider, question, retrievedChunks) {
   assertProviderAvailable(env, provider, modelId);
+  if (provider === 'workers_ai') {
+    const started = performance.now();
+    const contextBlock = retrievedChunks
+      .map((c) => `[${c.citation_index}] (${c.filename}, pág. ${c.page_number}): ${c.content}`)
+      .join('\n\n');
+    const systemPrompt =
+      'Eres un copiloto documental estricto. Responde en español usando únicamente el contexto proporcionado, citando cada afirmación con [nombre_archivo.pdf, pág. X]. Si la información no está en el contexto, responde exactamente: "No encuentro información suficiente en los documentos proporcionados".';
+    const userPrompt = `CONTEXTO:\n${contextBlock}\n\nPREGUNTA:\n${question}`;
+    const result = await env.AI.run(modelId, {
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: 0.1,
+    });
+    const text =
+      (typeof result?.response === 'string' && result.response) ||
+      result?.choices?.[0]?.message?.content ||
+      '';
+    const tokensIn =
+      result?.usage?.prompt_tokens ?? estimateTokens(systemPrompt + userPrompt);
+    const tokensOut = result?.usage?.completion_tokens ?? estimateTokens(text);
+    return {
+      text: text.trim(),
+      tokens_in: tokensIn,
+      tokens_out: tokensOut,
+      latency_ms: round(performance.now() - started, 1),
+    };
+  }
   if (provider === 'openai_compatible') {
     const creds = resolveVendorCredentials(env, modelId);
     const started = performance.now();
@@ -1211,6 +1249,9 @@ export default {
       if (method === 'GET' && path === '/api/v1/benchmarks/models') {
         const models = Object.values(MODEL_CATALOG).map((m) => {
           if (m.provider === 'mock') return { ...m, available: true };
+          if (m.provider === 'workers_ai') {
+            return { ...m, available: Boolean(env.AI && typeof env.AI.run === 'function') };
+          }
           if (m.provider === 'ollama') return { ...m, available: false };
           const creds = resolveVendorCredentials(env, m.model_id);
           return { ...m, available: Boolean(creds.apiKey), required_env: creds.requiredEnv };

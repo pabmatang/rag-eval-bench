@@ -1,6 +1,6 @@
 export type SearchMode = 'hybrid' | 'vector' | 'lexical';
 
-export type ProviderType = 'mock' | 'ollama' | 'openai_compatible';
+export type ProviderType = 'mock' | 'ollama' | 'openai_compatible' | 'workers_ai';
 
 export interface HealthResponse {
   status: 'ok' | 'degraded';

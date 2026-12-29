@@ -156,6 +156,32 @@ export const MODEL_CATALOG = {
     api_base: 'https://api.groq.com/openai/v1',
     vendor: 'groq',
   },
+  '@cf/meta/llama-3.1-8b-instruct-fast': {
+    model_id: '@cf/meta/llama-3.1-8b-instruct-fast',
+    display_name: 'Llama 3.1 8B Fast (Workers AI)',
+    provider: 'workers_ai',
+    input_price_per_1m: 0.0,
+    output_price_per_1m: 0.0,
+    is_local: false,
+    description: 'Cloudflare Workers AI nativo en el edge (capa gratuita, sin API key).',
+    context_window: 128000,
+    available: true,
+    required_env: null,
+    vendor: 'cloudflare',
+  },
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast': {
+    model_id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    display_name: 'Llama 3.3 70B FP8 (Workers AI)',
+    provider: 'workers_ai',
+    input_price_per_1m: 0.0,
+    output_price_per_1m: 0.0,
+    is_local: false,
+    description: 'Llama 3.3 70B en Cloudflare Workers AI (capa gratuita, sin API key).',
+    context_window: 128000,
+    available: true,
+    required_env: null,
+    vendor: 'cloudflare',
+  },
 };
 
 export const SAMPLE_DOCUMENT = {

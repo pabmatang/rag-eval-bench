@@ -21,5 +21,8 @@
       "database_name": "rag-eval-bench-db",
       "database_id": "07c1a78a-9f71-403c-9891-f076d3cbeb73"
     }
-  ]
+  ],
+  "ai": {
+    "binding": "AI"
+  }
 }
