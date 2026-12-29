@@ -1,5 +1,5 @@
 services:
-  postgres:
+  db:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     environment:
@@ -29,19 +29,25 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
-      postgres:
+      db:
         condition: service_healthy
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      # Always route to the internal postgres service inside Compose even if .env uses localhost
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-rag_eval_bench}
+      # Always route to the internal db service inside Compose even if .env uses localhost
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-rag_eval_bench}
+      AUTO_SEED_SAMPLES: ${AUTO_SEED_SAMPLES:-true}
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
       DEFAULT_MODEL: ${DEFAULT_MODEL:-mock-rag-pro}
       JUDGE_PROVIDER: ${JUDGE_PROVIDER:-mock}
       JUDGE_MODEL: ${JUDGE_MODEL:-mock-rag-judge}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODELS: ${OLLAMA_MODELS:-llama3.2:3b,qwen2.5:7b}
       OPENAI_API_BASE: ${OPENAI_API_BASE:-https://api.openai.com/v1}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_BASE: ${GEMINI_API_BASE:-https://generativelanguage.googleapis.com/v1beta/openai}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_BASE: ${GROQ_API_BASE:-https://api.groq.com/openai/v1}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-mock}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-mock-embed-384}
       EMBEDDING_DIM: ${EMBEDDING_DIM:-384}
@@ -65,7 +71,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      start_period: 25s
     networks:
       - rag-eval-net
 

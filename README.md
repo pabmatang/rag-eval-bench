@@ -73,11 +73,13 @@ Requisitos: Docker y Docker Compose.
 git clone https://github.com/pabmatang/rag-eval-bench.git
 cd rag-eval-bench
 
-# Opcional: copia la plantilla si deseas personalizar variables
-cp .env.example .env
+# Opción 1: Local corporativo con Docker + PostgreSQL 16 (pgvector) + Ollama / Groq / Gemini
+cp .env.example .env && docker compose up --build
 
-# Levanta PostgreSQL 16 + pgvector, Backend FastAPI y Frontend Nginx
-docker compose up --build
+# Opción 2: Activar modelos gratuitos reales (Groq / Gemini) en la demo pública de Cloudflare Workers
+cd cloudflare
+npx wrangler secret put GROQ_API_KEY
+npx wrangler secret put GEMINI_API_KEY
 ```
 
 Una vez todos los healthchecks estén en estado `healthy`:
@@ -89,7 +91,7 @@ Una vez todos los healthchecks estén en estado `healthy`:
 | **Healthcheck Backend** | http://localhost:8000/api/v1/health |
 | **PostgreSQL + pgvector** | `localhost:5432` (`rag_eval_bench`) |
 
-> **Nota sobre Ollama desde Docker**: `docker-compose.yml` ya configura `extra_hosts: host.docker.internal:host-gateway` para que el contenedor del backend pueda acceder a Ollama ejecutándose en tu máquina host (`http://host.docker.internal:11434`).
+> **Nota sobre Ollama desde Docker**: `docker-compose.yml` ya configura `extra_hosts: host.docker.internal:host-gateway` y `OLLAMA_BASE_URL=http://host.docker.internal:11434` para que el contenedor del backend pueda llamar directamente a Ollama instalado en tu máquina host. Al arrancar contra una base de datos vacía, el backend también ejecuta `CREATE EXTENSION IF NOT EXISTS vector`, crea las tablas y precarga automáticamente `sample_architecture.pdf` y `convenio_tic_rrhh_2026.pdf`.
 
 ---
 
