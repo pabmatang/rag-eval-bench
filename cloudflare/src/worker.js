@@ -418,10 +418,29 @@ async function retrieveChunks(db, query, searchMode = 'hybrid', topK = 5, docume
 }
 
 function splitSentences(text) {
-  return (text || '')
-    .replace(/\n+/g, ' ')
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
+  const masked = (text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\b(Art|Arts|pág|pag|p|pp|ej|Dr|Dra|Sr|Sra|etc|núm|num|N\.º)\./gi, '$1<DOT>')
+    .replace(/\b(S)\.(L)\./gi, '$1<DOT>$2<DOT>')
+    .replace(/(\d+)\.(º|ª)/g, '$1<DOT>$2')
+    .replace(/(\d+)\.(\d+)/g, '$1<DOT>$2')
+    .replace(/(v\d+)\.(\d+)/gi, '$1<DOT>$2');
+  return masked
+    .split(/(?<=[.!?])\s+|\n{2,}|\n(?=[A-ZÁÉÍÓÚÑ•])/)
+    .map((s) =>
+      s
+        .replace(/<DOT>/g, '.')
+        .replace(/\n+/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+    )
+    .filter((s) => s.length >= 22 && !/^\d+[\-–—]\d+\)/.test(s) && !/^Página \d+ de \d+/i.test(s))
+    .map((s) =>
+      s
+        .replace(/^Art\.\s*\d+(?:[–\-]\d+)?\s*[—\-:]\s*/, '')
+        .replace(/^\d+(?:[–\-]\d+)?\s*[).—\-]\s*/, '')
+        .trim()
+    )
     .filter((s) => s.length >= 20);
 }
 
@@ -505,7 +524,7 @@ function synthesizeMockAnswer(question, retrievedChunks, modelId) {
   }
   scored.sort((a, b) => b.score - a.score);
 
-  const maxItems = modelId.includes('fast') ? 2 : 3;
+  const maxItems = modelId.includes('fast') ? 1 : modelId.includes('local') ? 2 : 3;
   const chosen = [];
   const usedChunkIds = new Set();
   const seenKeys = new Set();
@@ -576,9 +595,38 @@ function resolveVendorCredentials(env, modelId) {
   };
 }
 
+class ProviderUnavailableError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function assertProviderAvailable(env, provider, modelId) {
+  if (provider === 'mock') return;
+  if (provider === 'ollama') {
+    throw new ProviderUnavailableError(
+      `Ollama no está disponible desde el edge de Cloudflare para el modelo '${modelId}'. Ejecútalo en local con Docker Compose (OLLAMA_BASE_URL) o selecciona un modelo Mock/API.`,
+      503
+    );
+  }
+  if (provider === 'openai_compatible') {
+    const creds = resolveVendorCredentials(env, modelId);
+    if (!creds.apiKey) {
+      throw new ProviderUnavailableError(
+        `El modelo real '${modelId}' requiere el secret ${creds.requiredEnv} configurado en Cloudflare Workers (npx wrangler secret put ${creds.requiredEnv}). No se realiza fallback silencioso a Mock.`,
+        400
+      );
+    }
+    return;
+  }
+  throw new ProviderUnavailableError(`Proveedor LLM no soportado: '${provider}'.`, 400);
+}
+
 async function generateAnswer(env, modelId, provider, question, retrievedChunks) {
-  const creds = resolveVendorCredentials(env, modelId);
-  if (provider === 'openai_compatible' && creds.apiKey) {
+  assertProviderAvailable(env, provider, modelId);
+  if (provider === 'openai_compatible') {
+    const creds = resolveVendorCredentials(env, modelId);
     const started = performance.now();
     const baseUrl = creds.apiBase.replace(/\/+$/, '');
     const contextBlock = retrievedChunks
@@ -697,9 +745,11 @@ function aggregateSummaries(results) {
         ? citationEligible.reduce((s, r) => s + r.citation_precision, 0) / citationEligible.length
         : 0;
 
-    const abstRows = completed.filter((r) => r.abstention_correct !== null && r.abstention_correct !== undefined);
+    const unanswerableRows = completed.filter((r) => r.is_unanswerable);
     const abstAcc =
-      abstRows.length > 0 ? abstRows.filter((r) => r.abstention_correct).length / abstRows.length : 1.0;
+      unanswerableRows.length > 0
+        ? unanswerableRows.filter((r) => r.abstained).length / unanswerableRows.length
+        : 1.0;
 
     const latencies = completed.map((r) => r.latency_ms);
     const avgLat = latencies.reduce((s, v) => s + v, 0) / denom;
@@ -1114,6 +1164,11 @@ export default {
         const topK = Math.min(20, Math.max(1, Number(body.top_k) || 5));
         const modelId = body.model_id || (env.OPENAI_API_KEY ? 'gpt-4o-mini' : 'mock-rag-pro');
         const provider = body.provider || MODEL_CATALOG[modelId]?.provider || 'mock';
+        try {
+          assertProviderAvailable(env, provider, modelId);
+        } catch (err) {
+          return errorResponse(err.message, err.status || 400);
+        }
 
         const { chunks, latencyMs: retrievalLatencyMs } = await retrieveChunks(
           db,
@@ -1215,6 +1270,14 @@ export default {
         const name = (body.name || 'Benchmark Run').trim().slice(0, 160);
         const models = Array.isArray(body.models) ? body.models.slice(0, 10) : [];
         if (models.length === 0) return errorResponse('Selecciona al menos un modelo.', 400);
+        for (const m of models) {
+          const mProvider = m.provider || MODEL_CATALOG[m.model_id]?.provider || 'mock';
+          try {
+            assertProviderAvailable(env, mProvider, m.model_id);
+          } catch (err) {
+            return errorResponse(err.message, err.status || 400);
+          }
+        }
 
         const searchMode = ['hybrid', 'vector', 'lexical'].includes(body.search_mode)
           ? body.search_mode
