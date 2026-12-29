@@ -37,7 +37,7 @@ async def query_rag(
     )
 
     try:
-        llm_provider = get_llm_provider(provider_name, settings)
+        llm_provider = get_llm_provider(provider_name, settings, model_id=model_id)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

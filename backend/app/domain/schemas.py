@@ -153,6 +153,8 @@ class ModelInfo(BaseModel):
     description: str
     context_window: int
     available: bool = True
+    required_env: str | None = None
+    vendor: str = "custom"
 
 
 class ModelCatalogResponse(BaseModel):
@@ -162,6 +164,24 @@ class ModelCatalogResponse(BaseModel):
     default_model: str
     judge_model: str
     judge_provider: ProviderType
+    ollama_available: bool = False
+
+
+class DatasetPresetInfo(BaseModel):
+    """Metadata for a bundled golden dataset preset."""
+
+    preset_id: str
+    name: str
+    label: str
+    description: str
+    total_items: int
+    document_filenames: list[str] = Field(default_factory=list)
+
+
+class DatasetPresetListResponse(BaseModel):
+    """List of available golden dataset presets."""
+
+    presets: list[DatasetPresetInfo]
 
 
 class GoldenItem(BaseModel):

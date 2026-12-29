@@ -9,6 +9,10 @@ from app.domain.rag.embeddings import strip_accents
 from app.domain.schemas import Citation, CitationCheck, RetrievedChunk
 
 _CITATION_GROUP_RE = re.compile(r"\[(\s*\d{1,3}(?:\s*,\s*\d{1,3})*\s*)\]")
+_FILE_PAGE_CITATION_RE = re.compile(
+    r"\[([^\]\[,\n]+\.pdf)\s*[,|]\s*(?:p[aá]g\.?|p\.?)\s*(\d{1,4})\s*\]",
+    re.IGNORECASE,
+)
 
 _ABSTENTION_PHRASES: tuple[str, ...] = (
     # Spanish
@@ -44,50 +48,75 @@ _ABSTENTION_PHRASES: tuple[str, ...] = (
 )
 
 
+def _make_citation(chunk: RetrievedChunk) -> Citation:
+    excerpt = chunk.content[:240].strip()
+    if len(chunk.content) > 240:
+        excerpt = f"{excerpt}..."
+    return Citation(
+        index=chunk.citation_index,
+        chunk_id=chunk.chunk_id,
+        document_id=chunk.document_id,
+        filename=chunk.filename,
+        page_number=chunk.page_number,
+        excerpt=excerpt,
+        valid=True,
+    )
+
+
 def extract_citations(
     answer: str,
     retrieved_chunks: list[RetrievedChunk],
 ) -> tuple[list[Citation], CitationCheck]:
-    """Parse `[n]` / `[1, 2]` citations from an answer and validate against retrieved chunks."""
+    """Parse `[n]` / `[1, 2]` and `[file.pdf, pág. X]` citations against retrieved chunks."""
     chunk_by_index: dict[int, RetrievedChunk] = {
         chunk.citation_index: chunk for chunk in retrieved_chunks
     }
+    chunk_by_file_page: dict[tuple[str, int], RetrievedChunk] = {}
+    for chunk in retrieved_chunks:
+        key = (chunk.filename.lower().strip(), chunk.page_number)
+        chunk_by_file_page.setdefault(key, chunk)
 
-    seen: set[int] = set()
+    seen_indices: set[int] = set()
+    seen_invalid_file_pages: set[tuple[str, int]] = set()
     citations: list[Citation] = []
     invalid_indices: list[int] = []
     valid_count = 0
     invalid_count = 0
 
+    # 1. Parse `[nombre_archivo.pdf, pág. X]` / `[archivo.pdf | p. X]` citations.
+    for match in _FILE_PAGE_CITATION_RE.finditer(answer):
+        fname = match.group(1).strip()
+        page_num = int(match.group(2))
+        key = (fname.lower(), page_num)
+        chunk = chunk_by_file_page.get(key)
+        if chunk is not None:
+            if chunk.citation_index not in seen_indices:
+                seen_indices.add(chunk.citation_index)
+                valid_count += 1
+                citations.append(_make_citation(chunk))
+        elif key not in seen_invalid_file_pages:
+            seen_invalid_file_pages.add(key)
+            invalid_count += 1
+            invalid_indices.append(page_num)
+
+    # 2. Parse numeric `[1]` / `[1, 2]` citations.
     for match in _CITATION_GROUP_RE.finditer(answer):
         group_str = match.group(1)
         for raw_num in group_str.split(","):
             idx = int(raw_num.strip())
-            if idx in seen:
+            if idx in seen_indices:
                 continue
-            seen.add(idx)
+            seen_indices.add(idx)
 
             chunk = chunk_by_index.get(idx)
             if chunk is not None:
                 valid_count += 1
-                excerpt = chunk.content[:240].strip()
-                if len(chunk.content) > 240:
-                    excerpt = f"{excerpt}..."
-                citations.append(
-                    Citation(
-                        index=idx,
-                        chunk_id=chunk.chunk_id,
-                        document_id=chunk.document_id,
-                        filename=chunk.filename,
-                        page_number=chunk.page_number,
-                        excerpt=excerpt,
-                        valid=True,
-                    )
-                )
+                citations.append(_make_citation(chunk))
             else:
                 invalid_count += 1
                 invalid_indices.append(idx)
 
+    citations.sort(key=lambda c: c.index)
     total = valid_count + invalid_count
     precision = round(valid_count / total, 4) if total > 0 else 0.0
 

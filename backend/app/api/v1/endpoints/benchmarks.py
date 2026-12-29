@@ -8,19 +8,26 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import MODEL_CATALOG, get_settings
+from app.core.config import (
+    MODEL_CATALOG,
+    get_settings,
+    resolve_openai_compatible_credentials,
+)
 from app.domain.evaluation.runner import (
     execute_benchmark_run,
     export_run_csv,
     export_run_json,
+    list_dataset_presets,
     load_sample_dataset,
     orm_run_to_detail,
     orm_run_to_summary,
 )
+from app.domain.llm.providers import check_ollama_available
 from app.domain.schemas import (
     BenchmarkListResponse,
     BenchmarkRunDetail,
     BenchmarkRunRequest,
+    DatasetPresetListResponse,
     DeleteResponse,
     GoldenDatasetResponse,
     ModelCatalogResponse,
@@ -34,13 +41,61 @@ router = APIRouter()
 
 @router.get("/models", response_model=ModelCatalogResponse)
 async def list_models() -> ModelCatalogResponse:
-    """Return pricing catalog and availability for supported LLM providers."""
+    """Return pricing catalog and live availability for supported LLM providers."""
     settings = get_settings()
+    ollama_online, ollama_tags = await check_ollama_available(settings.OLLAMA_BASE_URL, timeout=0.8)
+
     models: list[ModelInfo] = []
+    seen_ollama: set[str] = set()
+
     for entry in MODEL_CATALOG.values():
-        available = True
-        if entry.provider == "openai_compatible" and not settings.OPENAI_API_KEY:
-            available = False
+        if entry.provider == "ollama":
+            seen_ollama.add(entry.model_id)
+            available = ollama_online and (
+                not ollama_tags
+                or entry.model_id in ollama_tags
+                or any(tag.startswith(entry.model_id.split(":")[0]) for tag in ollama_tags)
+            )
+            models.append(
+                ModelInfo(
+                    model_id=entry.model_id,
+                    display_name=entry.display_name,
+                    provider=entry.provider,
+                    input_price_per_1m=entry.input_price_per_1m,
+                    output_price_per_1m=entry.output_price_per_1m,
+                    is_local=True,
+                    description=entry.description,
+                    context_window=entry.context_window,
+                    available=available,
+                    required_env="OLLAMA_BASE_URL",
+                    vendor="ollama",
+                )
+            )
+            continue
+
+        if entry.provider == "openai_compatible":
+            _api_base, api_key, required_env = resolve_openai_compatible_credentials(
+                settings,
+                entry.model_id,
+            )
+            available = bool(api_key and api_key.strip())
+            models.append(
+                ModelInfo(
+                    model_id=entry.model_id,
+                    display_name=entry.display_name,
+                    provider=entry.provider,
+                    input_price_per_1m=entry.input_price_per_1m,
+                    output_price_per_1m=entry.output_price_per_1m,
+                    is_local=entry.is_local,
+                    description=entry.description,
+                    context_window=entry.context_window,
+                    available=available,
+                    required_env=required_env,
+                    vendor=entry.vendor,
+                )
+            )
+            continue
+
         models.append(
             ModelInfo(
                 model_id=entry.model_id,
@@ -51,23 +106,59 @@ async def list_models() -> ModelCatalogResponse:
                 is_local=entry.is_local,
                 description=entry.description,
                 context_window=entry.context_window,
-                available=available,
+                available=True,
+                required_env=entry.required_env,
+                vendor=entry.vendor,
             )
         )
+
+    # Append any extra models explicitly configured via OLLAMA_MODELS.
+    for extra_model in settings.OLLAMA_MODELS:
+        if extra_model in seen_ollama:
+            continue
+        available = ollama_online and (not ollama_tags or extra_model in ollama_tags)
+        models.append(
+            ModelInfo(
+                model_id=extra_model,
+                display_name=f"{extra_model} (Ollama)",
+                provider="ollama",
+                input_price_per_1m=0.0,
+                output_price_per_1m=0.0,
+                is_local=True,
+                description=(
+                    f"Modelo local configurado en OLLAMA_MODELS ({settings.OLLAMA_BASE_URL})."
+                ),
+                context_window=32_768,
+                available=available,
+                required_env="OLLAMA_BASE_URL",
+                vendor="ollama",
+            )
+        )
+
     return ModelCatalogResponse(
         models=models,
         default_model=settings.DEFAULT_MODEL,
         judge_model=settings.JUDGE_MODEL,
         judge_provider=settings.JUDGE_PROVIDER,
+        ollama_available=ollama_online,
     )
 
 
+@router.get("/datasets", response_model=DatasetPresetListResponse)
+async def get_dataset_presets() -> DatasetPresetListResponse:
+    """List all bundled golden dataset presets."""
+    settings = get_settings()
+    return DatasetPresetListResponse(presets=list_dataset_presets(settings))
+
+
 @router.get("/dataset/sample", response_model=GoldenDatasetResponse)
-async def get_sample_dataset() -> GoldenDatasetResponse:
-    """Return the bundled AtlasPay golden Q&A evaluation dataset."""
+async def get_sample_dataset(
+    preset: Literal["atlaspay", "convenio", "combined"] = Query(default="atlaspay"),
+) -> GoldenDatasetResponse:
+    """Return a bundled golden Q&A evaluation dataset preset."""
     settings = get_settings()
     try:
-        return load_sample_dataset(settings)
+        return load_sample_dataset(settings, preset=preset)
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -28,6 +28,7 @@ from app.domain.schemas import (
     BenchmarkRunRequest,
     BenchmarkRunSummary,
     Citation,
+    DatasetPresetInfo,
     GoldenDatasetResponse,
     GoldenItem,
     ModelBenchmarkSummary,
@@ -68,10 +69,9 @@ def build_rag_prompts(question: str, chunks: list[RetrievedChunk]) -> tuple[str,
     return RAG_SYSTEM_PROMPT, user_prompt
 
 
-def load_sample_dataset(settings: Settings | None = None) -> GoldenDatasetResponse:
-    """Load the bundled sample golden evaluation dataset from disk."""
+def _load_json_dataset(path_name: str, settings: Settings | None = None) -> GoldenDatasetResponse:
     cfg = settings or get_settings()
-    dataset_path = cfg.SAMPLE_DATA_DIR / "golden_dataset.json"
+    dataset_path = cfg.SAMPLE_DATA_DIR / path_name
     if not dataset_path.exists():
         raise FileNotFoundError(f"Sample dataset not found at {dataset_path}")
 
@@ -84,6 +84,66 @@ def load_sample_dataset(settings: Settings | None = None) -> GoldenDatasetRespon
         total_items=len(items),
         items=items,
     )
+
+
+def load_sample_dataset(
+    settings: Settings | None = None,
+    preset: str = "atlaspay",
+) -> GoldenDatasetResponse:
+    """Load a bundled golden evaluation dataset preset (`atlaspay`, `convenio`, `combined`)."""
+    cfg = settings or get_settings()
+    normalized = (preset or "atlaspay").strip().lower()
+    if normalized in ("convenio", "novatech", "novatech-convenio-2026"):
+        return _load_json_dataset("golden_convenio_2026.json", cfg)
+    if normalized in ("combined", "multi", "suite-multi-documento"):
+        atlas = _load_json_dataset("golden_dataset.json", cfg)
+        convenio = _load_json_dataset("golden_convenio_2026.json", cfg)
+        items = [*atlas.items, *convenio.items]
+        return GoldenDatasetResponse(
+            name="suite-multi-documento-v1",
+            description=(
+                "Suite combinada multi-documento: AtlasPay Arquitectura v3.2 (6 preguntas) + "
+                "Convenio TIC & Políticas RRHH 2026 (8 preguntas, incluyendo 2 trampas)."
+            ),
+            version="1.0.0",
+            total_items=len(items),
+            items=items,
+        )
+    return _load_json_dataset("golden_dataset.json", cfg)
+
+
+def list_dataset_presets(settings: Settings | None = None) -> list[DatasetPresetInfo]:
+    """Return metadata for all available golden dataset presets."""
+    cfg = settings or get_settings()
+    atlas = load_sample_dataset(cfg, "atlaspay")
+    convenio = load_sample_dataset(cfg, "convenio")
+    combined = load_sample_dataset(cfg, "combined")
+    return [
+        DatasetPresetInfo(
+            preset_id="atlaspay",
+            name=atlas.name,
+            label=f"AtlasPay Arquitectura v3.2 ({atlas.total_items} preguntas)",
+            description=atlas.description,
+            total_items=atlas.total_items,
+            document_filenames=["sample_architecture.pdf"],
+        ),
+        DatasetPresetInfo(
+            preset_id="convenio",
+            name=convenio.name,
+            label=f"Convenio TIC & Políticas RRHH 2026 ({convenio.total_items} preguntas)",
+            description=convenio.description,
+            total_items=convenio.total_items,
+            document_filenames=["convenio_tic_rrhh_2026.pdf"],
+        ),
+        DatasetPresetInfo(
+            preset_id="combined",
+            name=combined.name,
+            label=f"Suite Multi-Documento Combinada ({combined.total_items} preguntas)",
+            description=combined.description,
+            total_items=combined.total_items,
+            document_filenames=["sample_architecture.pdf", "convenio_tic_rrhh_2026.pdf"],
+        ),
+    ]
 
 
 def aggregate_model_summaries(
@@ -107,7 +167,18 @@ def aggregate_model_summaries(
             avg_quality = (avg_faith + avg_rel + avg_corr) / 3.0
             hallucination_rate = sum(1 for r in completed if r.hallucination_detected) / denom
             citation_rate = sum(1 for r in completed if r.has_citations) / denom
-            avg_cit_prec = sum(r.citation_precision for r in completed) / denom
+            # Exclude correctly abstained unanswerable rows with zero citations from precision.
+            citation_eligible = [
+                r
+                for r in completed
+                if not (r.is_unanswerable and r.abstained and not r.has_citations)
+            ]
+            if citation_eligible:
+                avg_cit_prec = sum(r.citation_precision for r in citation_eligible) / len(
+                    citation_eligible
+                )
+            else:
+                avg_cit_prec = 0.0
 
             abstention_eval = [r for r in completed if r.abstention_correct is not None]
             if abstention_eval:
@@ -250,13 +321,13 @@ async def execute_benchmark_run(
     questions = request.questions
     dataset_name = request.dataset_name
     if not questions:
-        sample = load_sample_dataset(cfg)
+        sample = load_sample_dataset(cfg, preset=dataset_name)
         questions = sample.items
         dataset_name = sample.name
 
     judge_model = request.judge_model or cfg.JUDGE_MODEL
     judge_provider_name: ProviderType = request.judge_provider or cfg.JUDGE_PROVIDER
-    judge_provider = get_llm_provider(judge_provider_name, cfg)
+    judge_provider = get_llm_provider(judge_provider_name, cfg, model_id=judge_model)
 
     search_mode: SearchMode = request.search_mode
     run = BenchmarkRun(
@@ -298,7 +369,7 @@ async def execute_benchmark_run(
 
     for selection in request.models:
         try:
-            llm_provider = get_llm_provider(selection.provider, cfg)
+            llm_provider = get_llm_provider(selection.provider, cfg, model_id=selection.model_id)
         except Exception as exc:
             error_msg = f"Failed to initialize provider '{selection.provider}': {exc}"
             for item in questions:

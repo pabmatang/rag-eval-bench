@@ -6,21 +6,149 @@ import hashlib
 import json
 import re
 import time
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
-from app.core.config import Settings, get_settings
+from app.core.config import (
+    Settings,
+    get_settings,
+    resolve_openai_compatible_credentials,
+)
 from app.domain.evaluation.deterministic import detect_abstention
 from app.domain.ingestion.pdf_parser import count_tokens
 from app.domain.llm.base import LLMProvider, LLMResponse
-from app.domain.rag.embeddings import tokenize_normalized
+from app.domain.rag.embeddings import strip_accents, tokenize_normalized
 
 _CONTEXT_BLOCK_RE = re.compile(
-    r"\[(\d+)\]\s*(?:\([^\n)]*\))?\s*\n(.*?)(?=\n\[\d+\]\s*(?:\([^\n)]*\))?\s*\n|\Z)",
+    r"\[(\d+)\]\s*(?:\(([^|\n)]+?)(?:\s*\|\s*p\.?\s*(\d+))?\))?\s*\n(.*?)"
+    r"(?=\n\[\d+\]\s*(?:\([^\n)]*\))?\s*\n|\Z)",
     re.DOTALL,
 )
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+
+_OPEN_ENDED_PATTERNS: tuple[str, ...] = (
+    "resume",
+    "resumen",
+    "resumir",
+    "sintetiza",
+    "puntos clave",
+    "ideas principales",
+    "objetivos principales",
+    "vision general",
+    "aspectos clave",
+    "aspectos principales",
+    "metricas",
+    "cifras",
+    "fechas",
+    "indicadores",
+    "importes",
+    "valores",
+    "riesgos",
+    "limitaciones",
+    "requisitos",
+    "cumplimiento",
+    "normativa",
+    "obligaciones",
+    "politicas",
+    "conclusiones",
+    "hallazgos",
+    "que incluye",
+    "que establece",
+    "que describe",
+    "de que trata",
+    "explica",
+    "describe",
+    "enumera",
+    "lista",
+    "summary",
+    "summarize",
+    "key points",
+    "main objectives",
+    "overview",
+    "metrics",
+    "figures",
+    "dates",
+    "risks",
+    "limitations",
+    "requirements",
+    "compliance",
+)
+
+_METRICS_INTENT_TOKENS: frozenset[str] = frozenset(
+    {"metricas", "cifras", "fechas", "numeros", "valores", "importes", "porcentaje", "plazo", "sla"}
+)
+_RISK_INTENT_TOKENS: frozenset[str] = frozenset(
+    {
+        "riesgos",
+        "limitaciones",
+        "requisitos",
+        "cumplimiento",
+        "seguridad",
+        "normativa",
+        "cifrado",
+        "certificaciones",
+        "prohibido",
+        "incidente",
+        "auditoria",
+        "compliance",
+        "security",
+        "risks",
+        "dpa",
+    }
+)
+_GENERIC_QUERY_TOKENS: frozenset[str] = frozenset(
+    {
+        "documento",
+        "documentos",
+        "archivo",
+        "archivos",
+        "texto",
+        "informacion",
+        "mencionadas",
+        "mencionados",
+        "relevantes",
+        "principales",
+        "clave",
+        "general",
+        "generales",
+        "indica",
+        "explica",
+        "resume",
+        "resumen",
+        "describe",
+        "describen",
+        "corresponden",
+        "corresponde",
+        "establece",
+        "incluye",
+        "dice",
+        "cual",
+        "cuales",
+        "cuanto",
+        "cuantos",
+        "fecha",
+        "prevista",
+        "datos",
+        "puntos",
+        "objetivos",
+        "segun",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _ParsedChunk:
+    index: int
+    filename: str | None
+    page_number: int | None
+    body: str
+
+    def format_citation(self) -> str:
+        if self.filename and self.page_number is not None:
+            return f"[{self.filename}, pág. {self.page_number}]"
+        return f"[{self.index}]"
 
 
 def _extract_section(prompt: str, header: str, next_headers: list[str]) -> str:
@@ -32,14 +160,23 @@ def _extract_section(prompt: str, header: str, next_headers: list[str]) -> str:
     return match.group(1).strip() if match else ""
 
 
-def _parse_context_chunks(text: str) -> list[tuple[int, str]]:
-    """Parse numbered `[n]` context blocks out of a RAG prompt."""
-    chunks: list[tuple[int, str]] = []
+def _parse_context_chunks(text: str) -> list[_ParsedChunk]:
+    """Parse numbered `[n] (file.pdf | p.X)` context blocks out of a RAG prompt."""
+    chunks: list[_ParsedChunk] = []
     for match in _CONTEXT_BLOCK_RE.finditer(text):
         idx = int(match.group(1))
-        body = match.group(2).strip()
+        filename = match.group(2).strip() if match.group(2) else None
+        page_number = int(match.group(3)) if match.group(3) else None
+        body = match.group(4).strip()
         if body:
-            chunks.append((idx, body))
+            chunks.append(
+                _ParsedChunk(
+                    index=idx,
+                    filename=filename,
+                    page_number=page_number,
+                    body=body,
+                )
+            )
     return chunks
 
 
@@ -63,6 +200,9 @@ def _is_likely_english(text: str) -> bool:
         " cómo ",
         " cuanto ",
         " cuánto ",
+        "resume",
+        "cuales",
+        "cuántos",
     )
     en_hits = sum(1 for m in en_markers if m in lower)
     es_hits = sum(1 for m in es_markers if m in lower)
@@ -75,6 +215,36 @@ def _is_judge_prompt(system_prompt: str, user_prompt: str) -> bool:
     return "faithfulness" in combined and "hallucination_detected" in combined
 
 
+def _is_open_ended_query(question: str) -> bool:
+    """Detect summary, metrics, risk/compliance, or exploratory questions."""
+    normalized = strip_accents(question.lower())
+    return any(pattern in normalized for pattern in _OPEN_ENDED_PATTERNS)
+
+
+def _has_citation_marker(answer: str) -> bool:
+    """Return True if answer contains `[n]` or `[archivo.pdf, pág. X]` citations."""
+    return bool(
+        re.search(r"\[\d+(?:\s*,\s*\d+)*\]", answer)
+        or re.search(r"\[[^\]\[,\n]+\.pdf\s*[,|]\s*(?:p[aá]g\.?|p\.?)\s*\d+\s*\]", answer, re.I)
+    )
+
+
+async def check_ollama_available(base_url: str, timeout: float = 0.8) -> tuple[bool, set[str]]:
+    """Fast non-blocking check against Ollama `/api/tags`. Returns `(online, model_names)`."""
+    url = f"{base_url.rstrip('/')}/api/tags"
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.get(url)
+            if response.status_code != 200:
+                return False, set()
+            payload = response.json()
+            models = payload.get("models") or []
+            names = {str(m.get("name", "")).strip() for m in models if m.get("name")}
+            return True, names
+    except Exception:
+        return False, set()
+
+
 class MockProvider(LLMProvider):
     """Deterministic zero-network provider supporting realistic RAG synthesis and judging."""
 
@@ -82,10 +252,10 @@ class MockProvider(LLMProvider):
 
     def __init__(self) -> None:
         self._profiles: dict[str, dict[str, float]] = {
-            "mock-rag-pro": {"base_ms": 420.0, "jitter": 40.0, "max_sentences": 3.0},
-            "mock-rag-fast": {"base_ms": 165.0, "jitter": 20.0, "max_sentences": 1.0},
-            "mock-local-llama": {"base_ms": 680.0, "jitter": 55.0, "max_sentences": 2.0},
-            "mock-rag-judge": {"base_ms": 210.0, "jitter": 25.0, "max_sentences": 0.0},
+            "mock-rag-pro": {"base_ms": 420.0, "jitter": 40.0, "max_chunks": 3.0},
+            "mock-rag-fast": {"base_ms": 165.0, "jitter": 20.0, "max_chunks": 2.0},
+            "mock-local-llama": {"base_ms": 680.0, "jitter": 55.0, "max_chunks": 3.0},
+            "mock-rag-judge": {"base_ms": 210.0, "jitter": 25.0, "max_chunks": 0.0},
         }
 
     async def generate(
@@ -108,7 +278,7 @@ class MockProvider(LLMProvider):
         tokens_out = count_tokens(output_text)
         profile = self._profiles.get(
             model_id,
-            {"base_ms": 340.0, "jitter": 30.0, "max_sentences": 2.0},
+            {"base_ms": 340.0, "jitter": 30.0, "max_chunks": 2.0},
         )
         jitter = _deterministic_jitter(f"{model_id}:{user_prompt}", profile["jitter"])
         latency_ms = round(max(45.0, profile["base_ms"] + jitter), 2)
@@ -149,30 +319,48 @@ class MockProvider(LLMProvider):
                 "para responder a esta pregunta."
             )
 
-        q_tokens = set(tokenize_normalized(question, remove_stopwords=True))
-        if not q_tokens:
-            q_tokens = set(tokenize_normalized(question, remove_stopwords=False))
+        q_tokens_all = set(tokenize_normalized(question, remove_stopwords=True))
+        if not q_tokens_all:
+            q_tokens_all = set(tokenize_normalized(question, remove_stopwords=False))
+        q_tokens_specific = q_tokens_all - _GENERIC_QUERY_TOKENS
+        q_eval = q_tokens_specific if q_tokens_specific else q_tokens_all
 
-        # Score every sentence across retrieved chunks for lexical & prefix relevance.
-        scored_sentences: list[tuple[float, int, float, str]] = []
+        open_ended = _is_open_ended_query(question)
+        norm_q = set(tokenize_normalized(question, remove_stopwords=True))
+        wants_metrics = bool(norm_q & _METRICS_INTENT_TOKENS)
+        wants_risks = bool(norm_q & _RISK_INTENT_TOKENS)
+
+        scored_sentences: list[tuple[float, _ParsedChunk, float, str]] = []
         all_context_tokens: set[str] = set()
-        for chunk_idx, body in chunks:
-            raw_sentences = [s.strip() for s in _SENTENCE_RE.split(body) if len(s.strip()) >= 12]
+        for chunk in chunks:
+            raw_sentences = [
+                s.strip() for s in _SENTENCE_RE.split(chunk.body) if len(s.strip()) >= 16
+            ]
             for sentence in raw_sentences:
                 s_tokens = set(tokenize_normalized(sentence, remove_stopwords=True))
                 all_context_tokens.update(s_tokens)
-                exact_hits = q_tokens & s_tokens
-                unmatched_q = q_tokens - exact_hits
+                exact_hits = q_eval & s_tokens
+                unmatched_q = q_eval - exact_hits
                 stem_overlap = len(
                     {tok[:5] for tok in unmatched_q if len(tok) >= 5}
                     & {tok[:5] for tok in s_tokens if len(tok) >= 5}
                 )
-                coverage = (len(exact_hits) + 0.5 * stem_overlap) / max(1, len(q_tokens))
+                coverage = (len(exact_hits) + 0.5 * stem_overlap) / max(1, len(q_eval))
+
+                intent_bonus = 0.0
+                if wants_metrics and (
+                    any(ch.isdigit() for ch in sentence) or "%" in sentence or "eur" in s_tokens
+                ):
+                    intent_bonus += 0.35
+                if wants_risks and (s_tokens & _RISK_INTENT_TOKENS):
+                    intent_bonus += 0.35
+                if open_ended and len(sentence) >= 40:
+                    intent_bonus += 0.12
+
                 numeric_bonus = 0.08 if any(ch.isdigit() for ch in sentence) else 0.0
-                # Slight preference for higher-ranked chunks.
-                rank_bonus = 0.04 / chunk_idx
-                score = coverage + numeric_bonus + rank_bonus
-                scored_sentences.append((score, chunk_idx, coverage, sentence))
+                rank_bonus = 0.06 / max(1, chunk.index)
+                score = coverage + intent_bonus + numeric_bonus + rank_bonus
+                scored_sentences.append((score, chunk, coverage, sentence))
 
         if not scored_sentences:
             return (
@@ -182,19 +370,30 @@ class MockProvider(LLMProvider):
                 "para responder a esta pregunta."
             )
 
-        scored_sentences.sort(key=lambda item: (-item[0], item[1]))
-        exact_ctx_set = q_tokens & all_context_tokens
+        scored_sentences.sort(key=lambda item: (-item[0], item[1].index))
+        exact_ctx_set = q_eval & all_context_tokens
         exact_ctx_hits = len(exact_ctx_set)
-        unmatched_ctx_q = q_tokens - exact_ctx_set
+        unmatched_ctx_q = q_eval - exact_ctx_set
         stem_ctx_hits = len(
             {tok[:5] for tok in unmatched_ctx_q if len(tok) >= 5}
             & {tok[:5] for tok in all_context_tokens if len(tok) >= 5}
         )
-        global_coverage = (exact_ctx_hits + 0.5 * stem_ctx_hits) / max(1, len(q_tokens))
+        global_coverage = (exact_ctx_hits + 0.5 * stem_ctx_hits) / max(1, len(q_eval))
         best_coverage = scored_sentences[0][2]
+        ctx_stems = {tok[:5] for tok in all_context_tokens if len(tok) >= 5}
+        completely_missing = {
+            tok for tok in unmatched_ctx_q if not (len(tok) >= 5 and tok[:5] in ctx_stems)
+        }
+        missing_ratio = len(completely_missing) / max(1, len(q_eval))
 
-        # Strict grounding check: abstain if context genuinely lacks the queried concepts.
-        if (best_coverage < 0.28 and global_coverage < 0.38) or exact_ctx_hits == 0:
+        # Open-ended queries (summary/metrics/risks/requirements) synthesize directly from
+        # top retrieved chunks instead of falsely abstaining. Only abstain on specific
+        # queries whose core concepts are genuinely absent from the retrieved evidence.
+        if not open_ended and (
+            exact_ctx_hits == 0
+            or (best_coverage < 0.25 and global_coverage < 0.36)
+            or (len(q_eval) <= 7 and len(completely_missing) >= 2 and missing_ratio >= 0.35)
+        ):
             return (
                 "I cannot find sufficient information in the provided context to answer "
                 "this question accurately."
@@ -203,31 +402,62 @@ class MockProvider(LLMProvider):
                 "para responder a esta pregunta."
             )
 
-        max_sentences = int(self._profiles.get(model_id, {"max_sentences": 2.0})["max_sentences"])
-        chosen: list[tuple[int, str]] = []
+        # Spread selection across distinct top chunks (2–3 for pro/local, 1–2 for fast).
+        max_chunks = int(self._profiles.get(model_id, {"max_chunks": 2.0})["max_chunks"])
+        max_sentences = 3 if max_chunks >= 3 else 2
+
+        chosen: list[tuple[_ParsedChunk, str]] = []
         seen_text: set[str] = set()
-        for _score, chunk_idx, coverage, sentence in scored_sentences:
-            if coverage < 0.12 and chosen:
+        used_chunk_ids: set[int] = set()
+
+        # Pass 1: best sentence from distinct chunks for multi-source grounding.
+        for _score, chunk, coverage, sentence in scored_sentences:
+            if chunk.index in used_chunk_ids:
                 continue
-            normalized_key = sentence.lower()[:60]
-            if normalized_key in seen_text:
+            if not open_ended and coverage < 0.08 and chosen:
                 continue
-            seen_text.add(normalized_key)
-            chosen.append((chunk_idx, sentence))
-            if len(chosen) >= max(1, max_sentences):
+            key = sentence.lower()[:60]
+            if key in seen_text:
+                continue
+            seen_text.add(key)
+            used_chunk_ids.add(chunk.index)
+            chosen.append((chunk, sentence))
+            if len(chosen) >= max_sentences:
                 break
 
-        # Deterministic profile nuance for realistic benchmark comparison.
-        q_hash = int.from_bytes(hashlib.sha256(question.encode("utf-8")).digest()[:2], "big")
-        drop_citations = model_id == "mock-local-llama" and (q_hash % 6 == 0)
+        # Pass 2: if fewer than target sentences, allow additional strong sentences.
+        if len(chosen) < max_sentences:
+            for _score, chunk, coverage, sentence in scored_sentences:
+                if not open_ended and coverage < 0.12:
+                    continue
+                key = sentence.lower()[:60]
+                if key in seen_text:
+                    continue
+                seen_text.add(key)
+                chosen.append((chunk, sentence))
+                if len(chosen) >= max_sentences:
+                    break
+
+        if not chosen:
+            top_chunk = chunks[0]
+            fallback_sentence = scored_sentences[0][3]
+            chosen = [(top_chunk, fallback_sentence)]
 
         parts: list[str] = []
-        for chunk_idx, sentence in chosen:
-            cleaned = sentence.rstrip(".")
-            if drop_citations:
-                parts.append(f"{cleaned}.")
+        for chunk, sentence in chosen:
+            cleaned = sentence.rstrip(". ")
+            cite = chunk.format_citation()
+            parts.append(f"{cleaned} {cite}.")
+
+        if open_ended and not english:
+            if wants_metrics:
+                lead = "Principales métricas, cifras y fechas identificadas en los documentos:"
+            elif wants_risks:
+                lead = "Riesgos, controles y requisitos de cumplimiento identificados:"
             else:
-                parts.append(f"{cleaned} [{chunk_idx}].")
+                lead = "Resumen de los puntos clave encontrados en los documentos:"
+            bullets = "\n".join(f"• {part}" for part in parts)
+            return f"{lead}\n{bullets}"
 
         return " ".join(parts)
 
@@ -261,7 +491,7 @@ class MockProvider(LLMProvider):
         question_tokens = set(tokenize_normalized(question, remove_stopwords=True))
         expected_tokens = set(tokenize_normalized(expected, remove_stopwords=True))
 
-        has_citation_marker = bool(re.search(r"\[\d+\]", answer))
+        has_citation = _has_citation_marker(answer)
 
         if is_unanswerable:
             if abstained:
@@ -301,17 +531,15 @@ class MockProvider(LLMProvider):
             }
             return json.dumps(payload, ensure_ascii=False)
 
-        # Grounded overlap calculations.
         ctx_overlap = len(answer_tokens & context_tokens) / max(1, len(answer_tokens))
         q_overlap = len(answer_tokens & question_tokens) / max(1, len(question_tokens))
         exp_overlap = len(answer_tokens & expected_tokens) / max(1, len(expected_tokens))
 
-        # Slight faithfulness boost for explicit inline citations.
-        cit_faith_adj = 0.08 if has_citation_marker else -0.06
-        cit_corr_adj = 0.05 if has_citation_marker else 0.0
+        cit_faith_adj = 0.08 if has_citation else -0.06
+        cit_corr_adj = 0.05 if has_citation else 0.0
         faithfulness = min(1.0, max(0.0, ctx_overlap * 0.92 + cit_faith_adj))
-        relevance = min(1.0, max(0.0, 0.35 + q_overlap * 0.50 + exp_overlap * 0.15))
-        correctness = min(1.0, max(0.0, 0.25 + exp_overlap * 0.72 + cit_corr_adj))
+        relevance = min(1.0, max(0.0, 0.38 + q_overlap * 0.45 + exp_overlap * 0.17))
+        correctness = min(1.0, max(0.0, 0.28 + exp_overlap * 0.70 + cit_corr_adj))
 
         hallucination_detected = faithfulness < 0.55
 
@@ -320,15 +548,15 @@ class MockProvider(LLMProvider):
                 "Parte sustancial de la respuesta no está respaldada por los fragmentos "
                 "recuperados (bajo solapamiento léxico con el contexto)."
             )
-        elif not has_citation_marker:
+        elif not has_citation:
             reasoning = (
                 "La respuesta es mayormente fiel y relevante al contexto, aunque omite "
-                "marcadores de cita explícitos [n] para facilitar la trazabilidad."
+                "marcadores de cita explícitos para facilitar la trazabilidad."
             )
         elif correctness >= 0.75:
             reasoning = (
                 "Respuesta sólida, correctamente fundamentada en los fragmentos recuperados, "
-                "con citas explícitas y alta coincidencia con la respuesta esperada."
+                "con citas válidas y alta coincidencia con la respuesta esperada."
             )
         else:
             reasoning = (
@@ -462,14 +690,16 @@ class OpenAICompatibleProvider(LLMProvider):
 def get_llm_provider(
     provider_name: str | None = None,
     settings: Settings | None = None,
+    model_id: str | None = None,
 ) -> LLMProvider:
-    """Factory returning the requested LLMProvider implementation."""
+    """Factory returning the requested LLMProvider configured for the target vendor."""
     cfg = settings or get_settings()
     selected = (provider_name or cfg.LLM_PROVIDER).lower()
     if selected == "ollama":
         return OllamaProvider(base_url=cfg.OLLAMA_BASE_URL)
     if selected == "openai_compatible":
-        return OpenAICompatibleProvider(api_base=cfg.OPENAI_API_BASE, api_key=cfg.OPENAI_API_KEY)
+        api_base, api_key, _req_env = resolve_openai_compatible_credentials(cfg, model_id)
+        return OpenAICompatibleProvider(api_base=api_base, api_key=api_key)
     if selected == "mock":
         return MockProvider()
     raise ValueError(f"Unsupported LLM provider: {selected}")

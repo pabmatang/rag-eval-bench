@@ -26,6 +26,9 @@ class ModelCatalogEntry:
     is_local: bool
     description: str
     context_window: int = 128_000
+    required_env: str | None = None
+    api_base: str | None = None
+    vendor: str = "custom"
 
 
 MODEL_CATALOG: dict[str, ModelCatalogEntry] = {
@@ -36,8 +39,10 @@ MODEL_CATALOG: dict[str, ModelCatalogEntry] = {
         input_price_per_1m=0.25,
         output_price_per_1m=1.00,
         is_local=False,
-        description="Simulated enterprise baseline with strict citations and abstention.",
+        description="Baseline empresarial determinista con citas estrictas y abstención fiable.",
         context_window=128_000,
+        required_env=None,
+        vendor="demo",
     ),
     "mock-rag-fast": ModelCatalogEntry(
         model_id="mock-rag-fast",
@@ -46,8 +51,10 @@ MODEL_CATALOG: dict[str, ModelCatalogEntry] = {
         input_price_per_1m=0.05,
         output_price_per_1m=0.15,
         is_local=False,
-        description="Simulated budget low-latency model with concise single-chunk synthesis.",
+        description="Modelo económico de baja latencia con síntesis concisa (1–2 chunks).",
         context_window=64_000,
+        required_env=None,
+        vendor="demo",
     ),
     "mock-local-llama": ModelCatalogEntry(
         model_id="mock-local-llama",
@@ -56,18 +63,22 @@ MODEL_CATALOG: dict[str, ModelCatalogEntry] = {
         input_price_per_1m=0.00,
         output_price_per_1m=0.00,
         is_local=True,
-        description="Simulated local Ollama deployment with zero API cost.",
+        description="Despliegue local Ollama simulado con coste API de $0.00/1M.",
         context_window=32_768,
+        required_env=None,
+        vendor="demo",
     ),
-    "llama3.2": ModelCatalogEntry(
-        model_id="llama3.2",
-        display_name="Llama 3.2 (Ollama)",
+    "llama3.2:3b": ModelCatalogEntry(
+        model_id="llama3.2:3b",
+        display_name="Llama 3.2 3B (Ollama)",
         provider="ollama",
         input_price_per_1m=0.00,
         output_price_per_1m=0.00,
         is_local=True,
-        description="Local Llama 3.2 served through Ollama.",
+        description="Modelo local Llama 3.2 3B servido por Ollama (OLLAMA_BASE_URL).",
         context_window=128_000,
+        required_env="OLLAMA_BASE_URL",
+        vendor="ollama",
     ),
     "qwen2.5:7b": ModelCatalogEntry(
         model_id="qwen2.5:7b",
@@ -76,38 +87,75 @@ MODEL_CATALOG: dict[str, ModelCatalogEntry] = {
         input_price_per_1m=0.00,
         output_price_per_1m=0.00,
         is_local=True,
-        description="Local Qwen 2.5 7B model served through Ollama.",
+        description="Modelo local Qwen 2.5 7B servido por Ollama (OLLAMA_BASE_URL).",
         context_window=32_768,
+        required_env="OLLAMA_BASE_URL",
+        vendor="ollama",
     ),
     "gpt-4o-mini": ModelCatalogEntry(
         model_id="gpt-4o-mini",
-        display_name="GPT-4o mini",
+        display_name="GPT-4o mini (OpenAI)",
         provider="openai_compatible",
         input_price_per_1m=0.15,
         output_price_per_1m=0.60,
         is_local=False,
-        description="Cost-efficient OpenAI-compatible general model.",
+        description="Modelo económico de OpenAI (requiere OPENAI_API_KEY).",
         context_window=128_000,
+        required_env="OPENAI_API_KEY",
+        vendor="openai",
     ),
     "gpt-4o": ModelCatalogEntry(
         model_id="gpt-4o",
-        display_name="GPT-4o",
+        display_name="GPT-4o (OpenAI)",
         provider="openai_compatible",
         input_price_per_1m=2.50,
         output_price_per_1m=10.00,
         is_local=False,
-        description="Flagship OpenAI-compatible reasoning and synthesis model.",
+        description="Modelo insignia de razonamiento de OpenAI (requiere OPENAI_API_KEY).",
         context_window=128_000,
+        required_env="OPENAI_API_KEY",
+        vendor="openai",
     ),
-    "gemini-2.0-flash": ModelCatalogEntry(
-        model_id="gemini-2.0-flash",
-        display_name="Gemini 2.0 Flash",
+    "gemini-2.5-flash": ModelCatalogEntry(
+        model_id="gemini-2.5-flash",
+        display_name="Gemini 2.5 Flash (Google)",
+        provider="openai_compatible",
+        input_price_per_1m=0.30,
+        output_price_per_1m=2.50,
+        is_local=False,
+        description="Gemini 2.5 Flash vía endpoint OpenAI-compatible (requiere GEMINI_API_KEY).",
+        context_window=1_000_000,
+        required_env="GEMINI_API_KEY",
+        api_base="https://generativelanguage.googleapis.com/v1beta/openai",
+        vendor="gemini",
+    ),
+    "gemini-2.5-flash-lite": ModelCatalogEntry(
+        model_id="gemini-2.5-flash-lite",
+        display_name="Gemini 2.5 Flash-Lite (Google)",
         provider="openai_compatible",
         input_price_per_1m=0.10,
         output_price_per_1m=0.40,
         is_local=False,
-        description="Fast low-cost Gemini model via OpenAI-compatible endpoint.",
+        description=(
+            "Gemini ultrarrápido y económico vía Google AI Studio (requiere GEMINI_API_KEY)."
+        ),
         context_window=1_000_000,
+        required_env="GEMINI_API_KEY",
+        api_base="https://generativelanguage.googleapis.com/v1beta/openai",
+        vendor="gemini",
+    ),
+    "llama-3.1-8b-instant": ModelCatalogEntry(
+        model_id="llama-3.1-8b-instant",
+        display_name="Llama 3.1 8B Instant (Groq)",
+        provider="openai_compatible",
+        input_price_per_1m=0.05,
+        output_price_per_1m=0.08,
+        is_local=False,
+        description="Inferencia ultrarrápida Llama 3.1 8B en Groq (requiere GROQ_API_KEY).",
+        context_window=131_072,
+        required_env="GROQ_API_KEY",
+        api_base="https://api.groq.com/openai/v1",
+        vendor="groq",
     ),
     "llama-3.3-70b-versatile": ModelCatalogEntry(
         model_id="llama-3.3-70b-versatile",
@@ -116,8 +164,11 @@ MODEL_CATALOG: dict[str, ModelCatalogEntry] = {
         input_price_per_1m=0.59,
         output_price_per_1m=0.79,
         is_local=False,
-        description="High-throughput Llama 3.3 70B via Groq OpenAI-compatible API.",
+        description="Llama 3.3 70B de alto rendimiento en Groq (requiere GROQ_API_KEY).",
         context_window=128_000,
+        required_env="GROQ_API_KEY",
+        api_base="https://api.groq.com/openai/v1",
+        vendor="groq",
     ),
 }
 
@@ -132,7 +183,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "rag-eval-bench"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "1.1.0"
     LOG_LEVEL: str = "INFO"
 
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/rag_eval_bench"
@@ -143,8 +194,16 @@ class Settings(BaseSettings):
     JUDGE_PROVIDER: ProviderLiteral = "mock"
 
     OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODELS: list[str] = ["llama3.2:3b", "qwen2.5:7b"]
+
     OPENAI_API_BASE: str = "https://api.openai.com/v1"
     OPENAI_API_KEY: str = ""
+
+    GEMINI_API_BASE: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    GEMINI_API_KEY: str = ""
+
+    GROQ_API_BASE: str = "https://api.groq.com/openai/v1"
+    GROQ_API_KEY: str = ""
 
     EMBEDDING_PROVIDER: ProviderLiteral = "mock"
     EMBEDDING_MODEL: str = "mock-embed-384"
@@ -164,9 +223,9 @@ class Settings(BaseSettings):
 
     SAMPLE_DATA_DIR: Path = Path(__file__).resolve().parents[2] / "data" / "sample"
 
-    @field_validator("CORS_ORIGINS", mode="before")
+    @field_validator("CORS_ORIGINS", "OLLAMA_MODELS", mode="before")
     @classmethod
-    def parse_cors_origins(cls, value: str | list[str]) -> list[str]:
+    def parse_string_list(cls, value: str | list[str]) -> list[str]:
         """Accept JSON array strings, comma-separated strings, or Python lists."""
         if isinstance(value, list):
             return [str(item).strip() for item in value if str(item).strip()]
@@ -180,6 +239,22 @@ class Settings(BaseSettings):
                     return [str(item).strip() for item in parsed if str(item).strip()]
             return [item.strip() for item in raw.split(",") if item.strip()]
         return []
+
+
+def resolve_openai_compatible_credentials(
+    settings: Settings,
+    model_id: str | None = None,
+) -> tuple[str, str, str]:
+    """Return `(api_base, api_key, required_env)` for an OpenAI-compatible model."""
+    entry = MODEL_CATALOG.get(model_id or "")
+    vendor = entry.vendor if entry is not None else ""
+    lower = (model_id or "").lower()
+
+    if vendor == "gemini" or lower.startswith("gemini-"):
+        return settings.GEMINI_API_BASE, settings.GEMINI_API_KEY, "GEMINI_API_KEY"
+    if vendor == "groq" or lower.startswith("llama-3.1-8b-instant") or "70b-versatile" in lower:
+        return settings.GROQ_API_BASE, settings.GROQ_API_KEY, "GROQ_API_KEY"
+    return settings.OPENAI_API_BASE, settings.OPENAI_API_KEY, "OPENAI_API_KEY"
 
 
 @lru_cache(maxsize=1)

@@ -5,8 +5,9 @@ from __future__ import annotations
 import importlib.util
 import logging
 from pathlib import Path
+from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -109,20 +110,29 @@ async def _ingest_pdf_bytes(
     return document
 
 
-def _ensure_sample_pdf(sample_dir: Path) -> Path:
-    """Locate sample_architecture.pdf, generating it on demand if absent."""
-    pdf_path = sample_dir / "sample_architecture.pdf"
+def _ensure_sample_pdf(sample_dir: Path, sample: str = "architecture") -> Path:
+    """Locate a bundled sample PDF, generating it on demand if absent."""
+    if sample == "convenio":
+        pdf_name = "convenio_tic_rrhh_2026.pdf"
+        script_name = "generate_convenio_pdf.py"
+        builder_name = "build_convenio_pdf"
+    else:
+        pdf_name = "sample_architecture.pdf"
+        script_name = "generate_sample_pdf.py"
+        builder_name = "build_sample_pdf"
+
+    pdf_path = sample_dir / pdf_name
     if pdf_path.exists():
         return pdf_path
 
-    script_path = sample_dir / "generate_sample_pdf.py"
+    script_path = sample_dir / script_name
     if not script_path.exists():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Sample PDF and generator script were not found.",
+            detail=f"Sample PDF '{pdf_name}' and generator script '{script_name}' were not found.",
         )
 
-    spec = importlib.util.spec_from_file_location("generate_sample_pdf", script_path)
+    spec = importlib.util.spec_from_file_location(script_name[:-3], script_path)
     if spec is None or spec.loader is None:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -130,7 +140,7 @@ def _ensure_sample_pdf(sample_dir: Path) -> Path:
         )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.build_sample_pdf(pdf_path)
+    getattr(module, builder_name)(pdf_path)
     return pdf_path
 
 
@@ -178,11 +188,12 @@ async def upload_document(
 
 @router.post("/load-sample", response_model=DocumentResponse)
 async def load_sample_document(
+    sample: Literal["architecture", "convenio"] = Query(default="architecture"),
     session: AsyncSession = Depends(get_db),
 ) -> DocumentResponse:
-    """Idempotently load the bundled AtlasPay Architecture sample PDF."""
+    """Idempotently load a bundled corporate sample PDF."""
     settings = get_settings()
-    pdf_path = _ensure_sample_pdf(settings.SAMPLE_DATA_DIR)
+    pdf_path = _ensure_sample_pdf(settings.SAMPLE_DATA_DIR, sample=sample)
     data = pdf_path.read_bytes()
     document = await _ingest_pdf_bytes(
         session=session,
@@ -192,6 +203,26 @@ async def load_sample_document(
         reuse_existing=True,
     )
     return DocumentResponse.model_validate(document)
+
+
+@router.post("/load-samples", response_model=DocumentListResponse)
+async def load_all_sample_documents(
+    session: AsyncSession = Depends(get_db),
+) -> DocumentListResponse:
+    """Idempotently load both bundled sample PDFs for multi-document RAG demos."""
+    settings = get_settings()
+    loaded: list[DocumentResponse] = []
+    for sample_key in ("architecture", "convenio"):
+        pdf_path = _ensure_sample_pdf(settings.SAMPLE_DATA_DIR, sample=sample_key)
+        document = await _ingest_pdf_bytes(
+            session=session,
+            data=pdf_path.read_bytes(),
+            filename=pdf_path.name,
+            settings=settings,
+            reuse_existing=True,
+        )
+        loaded.append(DocumentResponse.model_validate(document))
+    return DocumentListResponse(documents=loaded, total=len(loaded))
 
 
 @router.get("", response_model=DocumentListResponse)
