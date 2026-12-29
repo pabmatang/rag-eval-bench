@@ -206,6 +206,16 @@ _GENERIC_QUERY_TOKENS: frozenset[str] = frozenset(
         "puntos",
         "objetivos",
         "segun",
+        "lenguajes",
+        "lenguaje",
+        "escritos",
+        "escrito",
+        "componen",
+        "compone",
+        "uno",
+        "dos",
+        "tres",
+        "cuatro",
     }
 )
 
@@ -294,10 +304,14 @@ def _is_open_ended_query(question: str) -> bool:
 
 
 def _has_citation_marker(answer: str) -> bool:
-    """Return True if answer contains `[n]` or `[archivo.pdf, pág. X]` citations."""
+    """Return True if answer contains `[n]`, `[archivo.pdf, pág. X]`, or `(archivo.pdf, p. X)`."""
     return bool(
         re.search(r"\[\d+(?:\s*,\s*\d+)*\]", answer)
-        or re.search(r"\[[^\]\[,\n]+\.pdf\s*[,|]\s*(?:p[aá]g\.?|p\.?)\s*\d+\s*\]", answer, re.I)
+        or re.search(
+            r"[\[(]\s*[^\]\[\(\),\n]+\.pdf\s*[,|]\s*(?:p[aá]gina|p[aá]g\.?|pag\.?|p\.?)\s*\d+\s*[\])]",
+            answer,
+            re.I,
+        )
     )
 
 
@@ -596,8 +610,8 @@ class MockProvider(LLMProvider):
                 "correctness": 0.15,
                 "hallucination_detected": False,
                 "reasoning": (
-                    "El modelo no alucinó, pero se abstuvo pese a que los documentos contienen "
-                    "información suficiente para responder."
+                    "El modelo se abstuvo innecesariamente pese a existir evidencia en los "
+                    "chunks recuperados."
                 ),
             }
             return json.dumps(payload, ensure_ascii=False)

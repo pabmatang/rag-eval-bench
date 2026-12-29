@@ -10,7 +10,7 @@ from app.domain.schemas import Citation, CitationCheck, RetrievedChunk
 
 _CITATION_GROUP_RE = re.compile(r"\[(\s*\d{1,3}(?:\s*,\s*\d{1,3})*\s*)\]")
 _FILE_PAGE_CITATION_RE = re.compile(
-    r"\[([^\]\[,\n]+\.pdf)\s*[,|]\s*(?:p[aá]g\.?|p\.?)\s*(\d{1,4})\s*\]",
+    r"[\[(]\s*([^\]\[\(\),\n]+\.pdf)\s*[,|]\s*(?:p[aá]gina|p[aá]g\.?|pag\.?|p\.?)\s*(\d{1,4})\s*[\])]",
     re.IGNORECASE,
 )
 

@@ -47,7 +47,8 @@ RAG_SYSTEM_PROMPT = """\
 You are a precise enterprise RAG assistant.
 Answer the user's QUESTION using ONLY the facts contained in the provided CONTEXT.
 Rules:
-1. Cite every factual claim inline using square brackets matching the source index, e.g. [1], [2].
+1. Cite every factual claim inline using the exact source filename and page number.
+   Example: El SLA del plan Enterprise es del 99.95% [sample_architecture.pdf, pág. 2].
 2. Never invent numbers, dates, or policies not explicitly stated in CONTEXT.
 3. If CONTEXT does not contain enough information to answer, clearly abstain in the same language
    as the question (e.g. "No encuentro información suficiente en los documentos proporcionados
@@ -428,6 +429,18 @@ async def execute_benchmark_run(
                 )
                 monthly_cost = project_monthly_cost(cost_usd, 10_000)
 
+                hallucination_flag = (
+                    False
+                    if (abstained and not item.is_unanswerable)
+                    else judge_score.hallucination_detected
+                )
+                reasoning_text = (
+                    "El modelo se abstuvo innecesariamente pese a existir evidencia en los "
+                    "chunks recuperados."
+                    if (abstained and not item.is_unanswerable)
+                    else judge_score.reasoning
+                )
+
                 row = BenchmarkResult(
                     run_id=run.id,
                     model_id=selection.model_id,
@@ -442,8 +455,8 @@ async def execute_benchmark_run(
                     faithfulness=judge_score.faithfulness,
                     relevance=judge_score.relevance,
                     correctness=judge_score.correctness,
-                    hallucination_detected=judge_score.hallucination_detected,
-                    reasoning=judge_score.reasoning,
+                    hallucination_detected=hallucination_flag,
+                    reasoning=reasoning_text,
                     valid_citations=citation_check.valid_citations,
                     invalid_citations=citation_check.invalid_citations,
                     total_citations=citation_check.total_citations,
@@ -514,6 +527,7 @@ def export_run_csv(detail: BenchmarkRunDetail) -> str:
         "faithfulness",
         "relevance",
         "correctness",
+        "eval_status",
         "hallucination_detected",
         "valid_citations",
         "invalid_citations",
@@ -536,6 +550,13 @@ def export_run_csv(detail: BenchmarkRunDetail) -> str:
     writer = csv.DictWriter(buffer, fieldnames=fieldnames)
     writer.writeheader()
     for item in detail.results:
+        eval_status = (
+            "Alucinación"
+            if item.hallucination_detected
+            else "Falsa abstención"
+            if (item.abstained and not item.is_unanswerable)
+            else "Grounded"
+        )
         writer.writerow(
             {
                 "run_id": item.run_id,
@@ -547,6 +568,7 @@ def export_run_csv(detail: BenchmarkRunDetail) -> str:
                 "faithfulness": item.faithfulness,
                 "relevance": item.relevance,
                 "correctness": item.correctness,
+                "eval_status": eval_status,
                 "hallucination_detected": item.hallucination_detected,
                 "valid_citations": item.valid_citations,
                 "invalid_citations": item.invalid_citations,

@@ -23,6 +23,7 @@ class HealthResponse(BaseModel):
     default_model: str
     embedding_provider: ProviderType
     embedding_model: str
+    active_real_models: int = 0
 
 
 class DocumentResponse(BaseModel):
