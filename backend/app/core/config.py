@@ -213,6 +213,7 @@ class Settings(BaseSettings):
     CHUNK_OVERLAP: int = 120
     RRF_K: int = 60
     MAX_UPLOAD_MB: int = 25
+    AUTO_SEED_SAMPLES: bool = True
 
     CORS_ORIGINS: list[str] = [
         "http://localhost:5173",

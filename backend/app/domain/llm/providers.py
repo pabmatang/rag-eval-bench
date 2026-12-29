@@ -26,7 +26,79 @@ _CONTEXT_BLOCK_RE = re.compile(
     r"(?=\n\[\d+\]\s*(?:\([^\n)]*\))?\s*\n|\Z)",
     re.DOTALL,
 )
-_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+_ABBREV_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(r"\b(Art|Arts|pág|pag|p|pp|ej|Dr|Dra|Sr|Sra|etc|núm|num|N\.º)\.", re.I),
+        r"\1<DOT>",
+    ),
+    (re.compile(r"\b(S)\.(L)\.", re.I), r"\1<DOT>\2<DOT>"),
+    (re.compile(r"(\d+)\.(º|ª)"), r"\1<DOT>\2"),
+    (re.compile(r"(\d+)\.(\d+)"), r"\1<DOT>\2"),
+    (re.compile(r"(v\d+)\.(\d+)", re.I), r"\1<DOT>\2"),
+)
+
+
+def _split_clean_sentences(text: str) -> list[str]:
+    """Split text into sentences without breaking on Spanish/English abbreviations."""
+    masked = text.replace("\r\n", "\n")
+    for pattern, replacement in _ABBREV_PATTERNS:
+        masked = pattern.sub(replacement, masked)
+    raw_parts = re.split(r"(?<=[.!?])\s+|\n{2,}|\n(?=[A-ZÁÉÍÓÚÑ•])", masked)
+    cleaned: list[str] = []
+    for part in raw_parts:
+        s = part.replace("<DOT>", ".").replace("\n", " ").strip()
+        s = re.sub(r"\s{2,}", " ", s)
+        # Drop pure section-numbering fragments or PDF footer lines.
+        if len(s) < 22:
+            continue
+        if re.match(r"^\d+[\-–—]\d+\)", s) or re.match(r"^Página \d+ de \d+", s, re.I):
+            continue
+        # Remove orphan trailing dash headers like "7 — ..." prefixes cleanly.
+        s = re.sub(r"^(?:Art\.\s*\d+(?:[–\-]\d+)?\s*[—\-:]\s*)", "", s)
+        s = re.sub(r"^\d+(?:[–\-]\d+)?\s*[).—\-]\s*", "", s)
+        if len(s) >= 20:
+            cleaned.append(s)
+    return cleaned
+
+
+class ProviderUnavailableError(RuntimeError):
+    """Raised when a requested real LLM provider lacks credentials or is unreachable."""
+
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+async def validate_provider_available(
+    provider_name: str,
+    model_id: str,
+    settings: Settings | None = None,
+) -> None:
+    """Fail fast instead of silently falling back to MockProvider for real models."""
+    cfg = settings or get_settings()
+    selected = (provider_name or cfg.LLM_PROVIDER).lower()
+    if selected == "mock":
+        return
+    if selected == "openai_compatible":
+        _api_base, api_key, required_env = resolve_openai_compatible_credentials(cfg, model_id)
+        if not api_key or not api_key.strip():
+            raise ProviderUnavailableError(
+                f"El modelo real '{model_id}' no está disponible porque falta la variable "
+                f"de entorno {required_env}. Configúrala o elige un modelo Mock.",
+                status_code=400,
+            )
+        return
+    if selected == "ollama":
+        online, _tags = await check_ollama_available(cfg.OLLAMA_BASE_URL, timeout=1.0)
+        if not online:
+            raise ProviderUnavailableError(
+                f"Ollama no responde en {cfg.OLLAMA_BASE_URL} (variable OLLAMA_BASE_URL) "
+                f"para el modelo '{model_id}'. Arranca Ollama o elige un modelo Mock.",
+                status_code=503,
+            )
+        return
+    raise ProviderUnavailableError(f"Proveedor LLM no soportado: '{selected}'.", status_code=400)
+
 
 _OPEN_ENDED_PATTERNS: tuple[str, ...] = (
     "resume",
@@ -252,9 +324,9 @@ class MockProvider(LLMProvider):
 
     def __init__(self) -> None:
         self._profiles: dict[str, dict[str, float]] = {
-            "mock-rag-pro": {"base_ms": 420.0, "jitter": 40.0, "max_chunks": 3.0},
-            "mock-rag-fast": {"base_ms": 165.0, "jitter": 20.0, "max_chunks": 2.0},
-            "mock-local-llama": {"base_ms": 680.0, "jitter": 55.0, "max_chunks": 3.0},
+            "mock-rag-pro": {"base_ms": 420.0, "jitter": 38.0, "max_chunks": 3.0},
+            "mock-rag-fast": {"base_ms": 165.0, "jitter": 18.0, "max_chunks": 1.0},
+            "mock-local-llama": {"base_ms": 680.0, "jitter": 50.0, "max_chunks": 2.0},
             "mock-rag-judge": {"base_ms": 210.0, "jitter": 25.0, "max_chunks": 0.0},
         }
 
@@ -333,9 +405,7 @@ class MockProvider(LLMProvider):
         scored_sentences: list[tuple[float, _ParsedChunk, float, str]] = []
         all_context_tokens: set[str] = set()
         for chunk in chunks:
-            raw_sentences = [
-                s.strip() for s in _SENTENCE_RE.split(chunk.body) if len(s.strip()) >= 16
-            ]
+            raw_sentences = _split_clean_sentences(chunk.body)
             for sentence in raw_sentences:
                 s_tokens = set(tokenize_normalized(sentence, remove_stopwords=True))
                 all_context_tokens.update(s_tokens)
@@ -402,9 +472,9 @@ class MockProvider(LLMProvider):
                 "para responder a esta pregunta."
             )
 
-        # Spread selection across distinct top chunks (2–3 for pro/local, 1–2 for fast).
+        # Spread selection across distinct top chunks (pro: 3, local: 2, fast: 1).
         max_chunks = int(self._profiles.get(model_id, {"max_chunks": 2.0})["max_chunks"])
-        max_sentences = 3 if max_chunks >= 3 else 2
+        max_sentences = max(1, max_chunks)
 
         chosen: list[tuple[_ParsedChunk, str]] = []
         seen_text: set[str] = set()

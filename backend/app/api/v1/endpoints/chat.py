@@ -9,7 +9,11 @@ from app.core.config import get_settings
 from app.domain.evaluation.deterministic import detect_abstention, extract_citations
 from app.domain.evaluation.runner import build_rag_prompts
 from app.domain.llm.pricing import compute_query_cost, project_monthly_cost
-from app.domain.llm.providers import get_llm_provider
+from app.domain.llm.providers import (
+    ProviderUnavailableError,
+    get_llm_provider,
+    validate_provider_available,
+)
 from app.domain.rag.retriever import retrieve_chunks
 from app.domain.schemas import ProviderType, QueryRequest, QueryResponse
 from app.infrastructure.database import get_db
@@ -36,8 +40,15 @@ async def query_rag(
         settings=settings,
     )
 
+    # Never fall back silently to MockProvider if a real model lacks credentials/connectivity.
     try:
+        await validate_provider_available(provider_name, model_id, settings)
         llm_provider = get_llm_provider(provider_name, settings, model_id=model_id)
+    except ProviderUnavailableError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=str(exc),
+        ) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

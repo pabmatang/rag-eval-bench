@@ -22,7 +22,7 @@ from app.domain.evaluation.runner import (
     orm_run_to_detail,
     orm_run_to_summary,
 )
-from app.domain.llm.providers import check_ollama_available
+from app.domain.llm.providers import ProviderUnavailableError, check_ollama_available
 from app.domain.schemas import (
     BenchmarkListResponse,
     BenchmarkRunDetail,
@@ -175,6 +175,11 @@ async def run_benchmark(
     settings = get_settings()
     try:
         return await execute_benchmark_run(session=session, request=payload, settings=settings)
+    except ProviderUnavailableError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=str(exc),
+        ) from exc
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

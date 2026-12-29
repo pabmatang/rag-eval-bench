@@ -20,7 +20,10 @@ from app.domain.evaluation.deterministic import (
 )
 from app.domain.evaluation.judge import evaluate_answer
 from app.domain.llm.pricing import compute_query_cost, project_monthly_cost
-from app.domain.llm.providers import get_llm_provider
+from app.domain.llm.providers import (
+    get_llm_provider,
+    validate_provider_available,
+)
 from app.domain.rag.retriever import retrieve_chunks
 from app.domain.schemas import (
     BenchmarkResultItem,
@@ -180,10 +183,10 @@ def aggregate_model_summaries(
             else:
                 avg_cit_prec = 0.0
 
-            abstention_eval = [r for r in completed if r.abstention_correct is not None]
-            if abstention_eval:
-                abstention_acc = sum(1 for r in abstention_eval if r.abstention_correct) / len(
-                    abstention_eval
+            unanswerable_rows = [r for r in completed if r.is_unanswerable]
+            if unanswerable_rows:
+                abstention_acc = sum(1 for r in unanswerable_rows if r.abstained) / len(
+                    unanswerable_rows
                 )
             else:
                 abstention_acc = 1.0
@@ -327,7 +330,13 @@ async def execute_benchmark_run(
 
     judge_model = request.judge_model or cfg.JUDGE_MODEL
     judge_provider_name: ProviderType = request.judge_provider or cfg.JUDGE_PROVIDER
+    await validate_provider_available(judge_provider_name, judge_model, cfg)
     judge_provider = get_llm_provider(judge_provider_name, cfg, model_id=judge_model)
+
+    # Validate every requested model upfront so missing API keys/Ollama fail cleanly
+    # instead of silently falling back to MockProvider.
+    for selection in request.models:
+        await validate_provider_available(selection.provider, selection.model_id, cfg)
 
     search_mode: SearchMode = request.search_mode
     run = BenchmarkRun(
