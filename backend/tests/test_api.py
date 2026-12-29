@@ -384,8 +384,8 @@ async def test_real_models_never_silently_fallback_to_mock(client: AsyncClient) 
 
     for model_id, expected_env in (
         ("gpt-4o-mini", "OPENAI_API_KEY"),
-        ("gemini-2.5-flash", "GEMINI_API_KEY"),
-        ("llama-3.3-70b-versatile", "GROQ_API_KEY"),
+        ("gemini-3.5-flash-lite", "GEMINI_API_KEY"),
+        ("qwen/qwen3.8-27b", "GROQ_API_KEY"),
     ):
         chat_resp = await client.post(
             "/api/v1/chat/query",

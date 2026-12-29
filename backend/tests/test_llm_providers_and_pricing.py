@@ -366,12 +366,12 @@ def test_get_llm_provider_factory_and_invalid(test_settings: Settings) -> None:
     assert isinstance(openai_p, OpenAICompatibleProvider)
     assert openai_p.api_key == "sk-openai"
 
-    gemini_p = get_llm_provider("openai_compatible", cfg, model_id="gemini-2.5-flash")
+    gemini_p = get_llm_provider("openai_compatible", cfg, model_id="gemini-3.5-flash-lite")
     assert isinstance(gemini_p, OpenAICompatibleProvider)
     assert gemini_p.api_key == "AIza-gemini"
     assert "generativelanguage.googleapis.com" in gemini_p.api_base
 
-    groq_p = get_llm_provider("openai_compatible", cfg, model_id="llama-3.3-70b-versatile")
+    groq_p = get_llm_provider("openai_compatible", cfg, model_id="qwen/qwen3.8-27b")
     assert isinstance(groq_p, OpenAICompatibleProvider)
     assert groq_p.api_key == "gsk-groq"
     assert "api.groq.com" in groq_p.api_base

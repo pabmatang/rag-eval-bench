@@ -116,56 +116,56 @@ MODEL_CATALOG: dict[str, ModelCatalogEntry] = {
         required_env="OPENAI_API_KEY",
         vendor="openai",
     ),
-    "gemini-2.5-flash": ModelCatalogEntry(
-        model_id="gemini-2.5-flash",
-        display_name="Gemini 2.5 Flash (Google)",
+    "gemini-3.5-flash-lite": ModelCatalogEntry(
+        model_id="gemini-3.5-flash-lite",
+        display_name="Gemini 3.5 Flash-Lite (Google)",
         provider="openai_compatible",
-        input_price_per_1m=0.30,
-        output_price_per_1m=2.50,
+        input_price_per_1m=0.10,
+        output_price_per_1m=0.40,
         is_local=False,
-        description="Gemini 2.5 Flash vía endpoint OpenAI-compatible (requiere GEMINI_API_KEY).",
+        description=("Gemini 3.5 Flash-Lite vía Google AI Studio (requiere GEMINI_API_KEY)."),
         context_window=1_000_000,
         required_env="GEMINI_API_KEY",
         api_base="https://generativelanguage.googleapis.com/v1beta/openai",
         vendor="gemini",
     ),
-    "gemini-2.5-flash-lite": ModelCatalogEntry(
-        model_id="gemini-2.5-flash-lite",
-        display_name="Gemini 2.5 Flash-Lite (Google)",
+    "gemini-flash-lite-latest": ModelCatalogEntry(
+        model_id="gemini-flash-lite-latest",
+        display_name="Gemini Flash-Lite Latest (Google)",
         provider="openai_compatible",
         input_price_per_1m=0.10,
         output_price_per_1m=0.40,
         is_local=False,
         description=(
-            "Gemini ultrarrápido y económico vía Google AI Studio (requiere GEMINI_API_KEY)."
+            "Alias estable Gemini Flash-Lite vía Google AI Studio (requiere GEMINI_API_KEY)."
         ),
         context_window=1_000_000,
         required_env="GEMINI_API_KEY",
         api_base="https://generativelanguage.googleapis.com/v1beta/openai",
         vendor="gemini",
     ),
-    "llama-3.1-8b-instant": ModelCatalogEntry(
-        model_id="llama-3.1-8b-instant",
-        display_name="Llama 3.1 8B Instant (Groq)",
+    "qwen/qwen3.8-27b": ModelCatalogEntry(
+        model_id="qwen/qwen3.8-27b",
+        display_name="Qwen 3.8 27B (Groq)",
         provider="openai_compatible",
-        input_price_per_1m=0.05,
-        output_price_per_1m=0.08,
+        input_price_per_1m=0.20,
+        output_price_per_1m=0.60,
         is_local=False,
-        description="Inferencia ultrarrápida Llama 3.1 8B en Groq (requiere GROQ_API_KEY).",
+        description="Inferencia ultrarrápida Qwen 3.8 27B en Groq (requiere GROQ_API_KEY).",
         context_window=131_072,
         required_env="GROQ_API_KEY",
         api_base="https://api.groq.com/openai/v1",
         vendor="groq",
     ),
-    "llama-3.3-70b-versatile": ModelCatalogEntry(
-        model_id="llama-3.3-70b-versatile",
-        display_name="Llama 3.3 70B Versatile (Groq)",
+    "openai/gpt-oss-120b": ModelCatalogEntry(
+        model_id="openai/gpt-oss-120b",
+        display_name="GPT-OSS 120B (Groq)",
         provider="openai_compatible",
-        input_price_per_1m=0.59,
-        output_price_per_1m=0.79,
+        input_price_per_1m=0.15,
+        output_price_per_1m=0.60,
         is_local=False,
-        description="Llama 3.3 70B de alto rendimiento en Groq (requiere GROQ_API_KEY).",
-        context_window=128_000,
+        description="Modelo abierto flagship GPT-OSS 120B en Groq (requiere GROQ_API_KEY).",
+        context_window=131_072,
         required_env="GROQ_API_KEY",
         api_base="https://api.groq.com/openai/v1",
         vendor="groq",
@@ -253,7 +253,13 @@ def resolve_openai_compatible_credentials(
 
     if vendor == "gemini" or lower.startswith("gemini-"):
         return settings.GEMINI_API_BASE, settings.GEMINI_API_KEY, "GEMINI_API_KEY"
-    if vendor == "groq" or lower.startswith("llama-3.1-8b-instant") or "70b-versatile" in lower:
+    if (
+        vendor == "groq"
+        or lower.startswith("openai/gpt-oss-")
+        or lower.startswith("qwen/qwen3")
+        or lower.startswith("llama-3.1-8b-instant")
+        or "70b-versatile" in lower
+    ):
         return settings.GROQ_API_BASE, settings.GROQ_API_KEY, "GROQ_API_KEY"
     return settings.OPENAI_API_BASE, settings.OPENAI_API_KEY, "OPENAI_API_KEY"
 

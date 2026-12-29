@@ -578,20 +578,25 @@ function resolveVendorCredentials(env, modelId) {
   if (lower.startsWith('gemini-')) {
     return {
       apiBase: env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com/v1beta/openai',
-      apiKey: env.GEMINI_API_KEY || '',
+      apiKey: (env.GEMINI_API_KEY || '').trim(),
       requiredEnv: 'GEMINI_API_KEY',
     };
   }
-  if (lower.startsWith('llama-3.1-8b-instant') || lower.includes('70b-versatile')) {
+  if (
+    lower.startsWith('openai/gpt-oss-') ||
+    lower.startsWith('qwen/qwen3') ||
+    lower.startsWith('llama-3.1-8b-instant') ||
+    lower.includes('70b-versatile')
+  ) {
     return {
       apiBase: env.GROQ_API_BASE || 'https://api.groq.com/openai/v1',
-      apiKey: env.GROQ_API_KEY || '',
+      apiKey: (env.GROQ_API_KEY || '').trim(),
       requiredEnv: 'GROQ_API_KEY',
     };
   }
   return {
     apiBase: env.OPENAI_API_BASE || 'https://api.openai.com/v1',
-    apiKey: env.OPENAI_API_KEY || '',
+    apiKey: (env.OPENAI_API_KEY || '').trim(),
     requiredEnv: 'OPENAI_API_KEY',
   };
 }
