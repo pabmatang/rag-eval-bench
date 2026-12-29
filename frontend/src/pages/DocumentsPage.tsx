@@ -260,16 +260,16 @@ export function DocumentsPage({ documents, loading, error, onRefresh }: Document
         </div>
 
         {/* 1-click demo card */}
-        <div className="flex flex-col justify-between rounded-xl border border-brand-200/80 bg-gradient-to-br from-brand-50 via-white to-slate-50 p-5 shadow-card">
+        <div className="flex flex-col justify-between rounded-xl border border-brand-200/80 bg-gradient-to-br from-brand-50 via-white to-slate-50 p-5 shadow-card dark:border-indigo-500/30 dark:from-indigo-950/80 dark:via-slate-900 dark:to-slate-900">
           <div>
-            <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full bg-brand-100 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700">
+            <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full bg-brand-100 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-indigo-500/20 dark:text-indigo-200">
               <Sparkles className="h-3 w-3" />
               Demo 1-clic (multi-documento)
             </div>
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Corporativo listo para probar
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
               Carga uno o ambos PDFs corporativos con sus Golden Datasets (6, 8 o 14 preguntas).
             </p>
           </div>

@@ -294,15 +294,21 @@ export function Layout({
                 </span>
                 <span className="text-slate-300">|</span>
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium ${
+                  className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                     pgvectorActive
-                      ? 'bg-emerald-100 text-emerald-700'
+                      ? 'border-emerald-200 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
                       : dbOk
-                        ? 'bg-amber-100 text-amber-700'
-                        : 'bg-rose-100 text-rose-700'
+                        ? 'border-amber-200 bg-amber-100 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                        : 'border-rose-200 bg-rose-100 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
                   }`}
                 >
-                  {pgvectorActive ? 'pgvector OK' : dbOk ? 'SQLite local' : 'DB Off'}
+                  {pgvectorActive
+                    ? 'PostgreSQL + pgvector'
+                    : dbOk
+                      ? health.database_dialect.includes('d1')
+                        ? 'D1 SQLite + FTS5'
+                        : 'SQLite local'
+                      : 'DB Off'}
                 </span>
                 <span className="hidden rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-700 xl:inline-flex">
                   LLM: {health.llm_provider}

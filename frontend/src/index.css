@@ -127,15 +127,6 @@ html.dark .border-brand-200\/70,
 html.dark .border-brand-300 {
   border-color: rgba(99, 102, 241, 0.45) !important;
 }
-html.dark .from-brand-50 {
-  --tw-gradient-from: rgba(79, 70, 229, 0.18) var(--tw-gradient-from-position) !important;
-}
-html.dark .via-white {
-  --tw-gradient-via: #111827 var(--tw-gradient-via-position) !important;
-}
-html.dark .to-slate-50 {
-  --tw-gradient-to: #0f172a var(--tw-gradient-to-position) !important;
-}
 html.dark .bg-emerald-50 {
   background-color: rgba(16, 185, 129, 0.14) !important;
 }

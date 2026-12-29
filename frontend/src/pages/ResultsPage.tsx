@@ -218,6 +218,8 @@ export function ResultsPage({
     return [low === 100 ? 90 : low, 100];
   }, [summaries]);
 
+  const rotateXAxis = summaries.length > 4;
+
   const scatterSeries = useMemo(() => {
     return summaries.map((s, idx) => ({
       key: `${s.provider}::${s.model_id}`,
@@ -603,11 +605,21 @@ export function ResultsPage({
                   Comparativa de Faithfulness, Relevance, Correctness y Precisión de citas (0–100%).
                 </p>
               </div>
-              <div className="h-[310px] w-full">
+              <div className={rotateXAxis ? 'h-[350px] w-full' : 'h-[310px] w-full'}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={qualityBarData} margin={{ top: 10, right: 12, bottom: 12, left: 0 }}>
+                  <BarChart
+                    data={qualityBarData}
+                    margin={{ top: 10, right: 12, bottom: rotateXAxis ? 48 : 12, left: 0 }}
+                  >
                     <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: xTickColor }} />
+                    <XAxis
+                      dataKey="name"
+                      interval={0}
+                      height={rotateXAxis ? 62 : 30}
+                      angle={rotateXAxis ? -25 : 0}
+                      textAnchor={rotateXAxis ? 'end' : 'middle'}
+                      tick={{ fontSize: 11, fill: xTickColor }}
+                    />
                     <YAxis
                       domain={[0, 100]}
                       tickFormatter={(v) => `${v}%`}
@@ -642,11 +654,21 @@ export function ResultsPage({
                   Tiempo de respuesta extremo a extremo incluyendo retrieval híbrido y generación.
                 </p>
               </div>
-              <div className="h-[310px] w-full">
+              <div className={rotateXAxis ? 'h-[350px] w-full' : 'h-[310px] w-full'}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={latencyBarData} margin={{ top: 10, right: 12, bottom: 12, left: 0 }}>
+                  <BarChart
+                    data={latencyBarData}
+                    margin={{ top: 10, right: 12, bottom: rotateXAxis ? 48 : 12, left: 0 }}
+                  >
                     <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: xTickColor }} />
+                    <XAxis
+                      dataKey="name"
+                      interval={0}
+                      height={rotateXAxis ? 62 : 30}
+                      angle={rotateXAxis ? -25 : 0}
+                      textAnchor={rotateXAxis ? 'end' : 'middle'}
+                      tick={{ fontSize: 11, fill: xTickColor }}
+                    />
                     <YAxis
                       tickFormatter={(v) => `${v}`}
                       tick={{ fontSize: 11, fill: tickColor }}
