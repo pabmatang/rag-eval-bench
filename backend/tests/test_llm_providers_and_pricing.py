@@ -378,3 +378,21 @@ def test_get_llm_provider_factory_and_invalid(test_settings: Settings) -> None:
 
     with pytest.raises(ValueError, match="Unsupported LLM provider"):
         get_llm_provider("unknown_provider", test_settings)
+
+
+def test_mock_provider_does_not_split_abbreviations_or_emit_numbering_fragments() -> None:
+    """Sentence splitter keeps `Art.`, `pág.`, and `S.L.` intact without `1–3)` fragments."""
+    from app.domain.llm.providers import _split_clean_sentences
+
+    sample = (
+        "Objeto y Teletrabajo (Art. 1–3)\n"
+        "Convenio de Grupo NovaTech España S.L., vigente desde 2026.\n"
+        "Art. 1 — Modalidad híbrida: El personal trabaja 3 días en remoto y 2 en oficina.\n"
+        "Ver resumen en pág. 2 del documento oficial.\n"
+        "Página 1 de 6"
+    )
+    sentences = _split_clean_sentences(sample)
+    assert all(not s.startswith("1–3)") and not s.startswith("7 —") for s in sentences)
+    assert all("Página 1 de 6" not in s for s in sentences)
+    assert any("S.L." in s for s in sentences)
+    assert any("pág. 2" in s for s in sentences)

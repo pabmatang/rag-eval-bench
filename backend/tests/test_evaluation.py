@@ -485,3 +485,69 @@ def test_aggregate_citation_precision_excludes_correct_abstentions() -> None:
     )
     penalized = aggregate_model_summaries([*rows[:5], bad_row])
     assert penalized[0].avg_citation_precision == round(5 / 6, 4)
+
+
+def test_abstention_accuracy_uses_only_unanswerable_questions() -> None:
+    """Abstention metric denominator must contain only `is_unanswerable=True` questions."""
+    answerable = [
+        BenchmarkResult(
+            run_id="r-abst",
+            model_id="mock-rag-pro",
+            provider="mock",
+            question_id=f"a{i}",
+            question="Q",
+            expected_answer="A",
+            category="factual",
+            is_unanswerable=False,
+            answer="Resp [sample_architecture.pdf, pág. 1].",
+            faithfulness=1.0,
+            relevance=0.95,
+            correctness=0.95,
+            hallucination_detected=False,
+            valid_citations=1,
+            invalid_citations=0,
+            total_citations=1,
+            has_citations=True,
+            citation_precision=1.0,
+            abstained=False,
+            abstention_correct=True,
+            tokens_in=50,
+            tokens_out=20,
+            latency_ms=300.0,
+            retrieval_latency_ms=10.0,
+            cost_usd=0.0001,
+            projected_monthly_cost_10k_usd=1.0,
+        )
+        for i in range(5)
+    ]
+    hallucinated_trap = BenchmarkResult(
+        run_id="r-abst",
+        model_id="mock-rag-pro",
+        provider="mock",
+        question_id="u1",
+        question="¿Salario CEO?",
+        expected_answer="Abstención",
+        category="unanswerable_abstention",
+        is_unanswerable=True,
+        answer="Invented answer",
+        faithfulness=0.1,
+        relevance=0.2,
+        correctness=0.0,
+        hallucination_detected=True,
+        valid_citations=0,
+        invalid_citations=0,
+        total_citations=0,
+        has_citations=False,
+        citation_precision=0.0,
+        abstained=False,
+        abstention_correct=False,
+        tokens_in=50,
+        tokens_out=10,
+        latency_ms=300.0,
+        retrieval_latency_ms=10.0,
+        cost_usd=0.0001,
+        projected_monthly_cost_10k_usd=1.0,
+    )
+    summaries = aggregate_model_summaries([*answerable, hallucinated_trap])
+    # 1 unanswerable hallucinated -> 0.0 (NOT 5/6 = 0.8333)
+    assert summaries[0].abstention_accuracy == 0.0

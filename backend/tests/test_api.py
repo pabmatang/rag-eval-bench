@@ -375,3 +375,48 @@ async def test_convenio_2026_multidoc_presets_and_benchmark(client: AsyncClient)
     traps = [r for r in detail["results"] if r["is_unanswerable"]]
     assert len(traps) == 2
     assert all(r["abstained"] is True and r["abstention_correct"] is True for r in traps)
+
+
+@pytest.mark.asyncio
+async def test_real_models_never_silently_fallback_to_mock(client: AsyncClient) -> None:
+    """Missing API keys or offline Ollama return controlled 400/503 instead of mock fallback."""
+    await client.post("/api/v1/documents/load-sample?sample=architecture")
+
+    for model_id, expected_env in (
+        ("gpt-4o-mini", "OPENAI_API_KEY"),
+        ("gemini-2.5-flash", "GEMINI_API_KEY"),
+        ("llama-3.3-70b-versatile", "GROQ_API_KEY"),
+    ):
+        chat_resp = await client.post(
+            "/api/v1/chat/query",
+            json={
+                "question": "¿Cuál es el SLA?",
+                "model_id": model_id,
+                "provider": "openai_compatible",
+            },
+        )
+        assert chat_resp.status_code == 400
+        assert expected_env in chat_resp.json()["detail"]
+
+        bench_resp = await client.post(
+            "/api/v1/benchmarks/run",
+            json={
+                "name": "Must Fail Without Key",
+                "models": [{"model_id": model_id, "provider": "openai_compatible"}],
+                "search_mode": "hybrid",
+                "top_k": 5,
+            },
+        )
+        assert bench_resp.status_code == 400
+        assert expected_env in bench_resp.json()["detail"]
+
+    ollama_resp = await client.post(
+        "/api/v1/chat/query",
+        json={
+            "question": "¿Cuál es el SLA?",
+            "model_id": "llama3.2:3b",
+            "provider": "ollama",
+        },
+    )
+    assert ollama_resp.status_code == 503
+    assert "OLLAMA_BASE_URL" in ollama_resp.json()["detail"]
