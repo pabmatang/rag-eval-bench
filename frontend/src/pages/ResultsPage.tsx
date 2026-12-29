@@ -61,6 +61,7 @@ interface ResultsPageProps {
   runs: BenchmarkRunSummary[];
   selectedRunId: string | null;
   initialRunDetail: BenchmarkRunDetail | null;
+  isDark?: boolean;
   onSelectRunId: (id: string) => void;
   onGoToBenchmarks: () => void;
 }
@@ -94,9 +95,13 @@ export function ResultsPage({
   runs,
   selectedRunId,
   initialRunDetail,
+  isDark = false,
   onSelectRunId,
   onGoToBenchmarks,
 }: ResultsPageProps) {
+  const gridColor = isDark ? '#1e293b' : '#e2e8f0';
+  const tickColor = isDark ? '#94a3b8' : '#64748b';
+  const xTickColor = isDark ? '#cbd5e1' : '#475569';
   const [detail, setDetail] = useState<BenchmarkRunDetail | null>(initialRunDetail);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -192,7 +197,7 @@ export function ResultsPage({
       Faithfulness: Number(toPercentValue(s.avg_faithfulness).toFixed(1)),
       Relevance: Number(toPercentValue(s.avg_relevance).toFixed(1)),
       Correctness: Number(toPercentValue(s.avg_correctness).toFixed(1)),
-      'Precisión citas': Number(toPercentValue(s.avg_citation_precision).toFixed(1)),
+      'Citas prec.': Number(toPercentValue(s.avg_citation_precision).toFixed(1)),
     }));
   }, [summaries]);
 
@@ -200,9 +205,17 @@ export function ResultsPage({
     return summaries.map((s) => ({
       name: formatShortModel(s.model_id),
       fullName: s.model_id,
-      'Latencia media': Math.round(s.avg_latency_ms),
-      'Latencia P95': Math.round(s.p95_latency_ms),
+      'Latencia media (ms)': Math.round(s.avg_latency_ms),
+      'Latencia P95 (ms)': Math.round(s.p95_latency_ms),
     }));
+  }, [summaries]);
+
+  const scatterYDomain = useMemo<[number, number]>(() => {
+    if (summaries.length === 0) return [0, 100];
+    const values = summaries.map((s) => toPercentValue(s.avg_quality_score));
+    const minVal = Math.min(...values);
+    const low = Math.max(0, Math.floor((minVal - 8) / 5) * 5);
+    return [low === 100 ? 90 : low, 100];
   }, [summaries]);
 
   const scatterSeries = useMemo(() => {
@@ -482,38 +495,39 @@ export function ResultsPage({
                   </p>
                 </div>
               </div>
-              <div className="h-[320px] w-full">
+              <div className="h-[340px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ScatterChart margin={{ top: 16, right: 24, bottom: 20, left: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <ScatterChart margin={{ top: 12, right: 28, bottom: 32, left: 10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
                     <XAxis
                       type="number"
                       dataKey="cost10k"
                       name="Coste 10k/mes"
                       tickFormatter={(v) => `$${v}`}
-                      tick={{ fontSize: 11, fill: '#64748b' }}
+                      tick={{ fontSize: 11, fill: tickColor }}
                       label={{
                         value: 'Coste mensual proyectado (USD / 10k consultas)',
                         position: 'insideBottom',
-                        offset: -12,
-                        style: { fontSize: 11, fill: '#64748b' },
+                        offset: -20,
+                        style: { fontSize: 11, fill: tickColor },
                       }}
                     />
                     <YAxis
                       type="number"
                       dataKey="quality"
                       name="Calidad"
-                      domain={[0, 100]}
+                      domain={scatterYDomain}
+                      padding={{ top: 18, bottom: 12 }}
                       tickFormatter={(v) => `${v}%`}
-                      tick={{ fontSize: 11, fill: '#64748b' }}
+                      tick={{ fontSize: 11, fill: tickColor }}
                       label={{
                         value: 'Calidad media (%)',
                         angle: -90,
                         position: 'insideLeft',
-                        style: { fontSize: 11, fill: '#64748b' },
+                        style: { fontSize: 11, fill: tickColor },
                       }}
                     />
-                    <ZAxis type="number" dataKey="latency" range={[120, 480]} name="Latencia" />
+                    <ZAxis type="number" dataKey="latency" range={[140, 480]} name="Latencia" />
                     <Tooltip
                       cursor={{ strokeDasharray: '3 3', stroke: '#94a3b8' }}
                       content={({ active, payload }) => {
@@ -559,14 +573,19 @@ export function ResultsPage({
                         );
                       }}
                     />
-                    <Legend wrapperStyle={{ fontSize: 12, paddingTop: 12 }} />
+                    <Legend
+                      verticalAlign="top"
+                      align="right"
+                      height={32}
+                      wrapperStyle={{ fontSize: 12, paddingBottom: 8 }}
+                    />
                     {scatterSeries.map((series) => (
                       <Scatter
                         key={series.key}
                         name={series.label}
                         data={series.data}
                         fill={series.color}
-                        fillOpacity={0.85}
+                        fillOpacity={0.9}
                       />
                     ))}
                   </ScatterChart>
@@ -584,25 +603,30 @@ export function ResultsPage({
                   Comparativa de Faithfulness, Relevance, Correctness y Precisión de citas (0–100%).
                 </p>
               </div>
-              <div className="h-[300px] w-full">
+              <div className="h-[310px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={qualityBarData} margin={{ top: 8, right: 12, bottom: 8, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
+                  <BarChart data={qualityBarData} margin={{ top: 10, right: 12, bottom: 12, left: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: xTickColor }} />
                     <YAxis
                       domain={[0, 100]}
                       tickFormatter={(v) => `${v}%`}
-                      tick={{ fontSize: 11, fill: '#64748b' }}
+                      tick={{ fontSize: 11, fill: tickColor }}
                     />
                     <Tooltip
                       formatter={(value: number) => [`${value}%`, undefined]}
                       contentStyle={{ fontSize: 12 }}
                     />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Legend
+                      verticalAlign="top"
+                      height={30}
+                      iconType="square"
+                      wrapperStyle={{ fontSize: 11, paddingBottom: 8 }}
+                    />
                     <Bar dataKey="Faithfulness" fill="#4F46E5" radius={[4, 4, 0, 0]} />
                     <Bar dataKey="Relevance" fill="#0EA5E9" radius={[4, 4, 0, 0]} />
                     <Bar dataKey="Correctness" fill="#10B981" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Precisión citas" fill="#F59E0B" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Citas prec." fill="#F59E0B" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -618,22 +642,27 @@ export function ResultsPage({
                   Tiempo de respuesta extremo a extremo incluyendo retrieval híbrido y generación.
                 </p>
               </div>
-              <div className="h-[300px] w-full">
+              <div className="h-[310px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={latencyBarData} margin={{ top: 8, right: 12, bottom: 8, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
+                  <BarChart data={latencyBarData} margin={{ top: 10, right: 12, bottom: 12, left: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: xTickColor }} />
                     <YAxis
                       tickFormatter={(v) => `${v}`}
-                      tick={{ fontSize: 11, fill: '#64748b' }}
+                      tick={{ fontSize: 11, fill: tickColor }}
                     />
                     <Tooltip
                       formatter={(value: number) => [`${formatNumber(value)} ms`, undefined]}
                       contentStyle={{ fontSize: 12 }}
                     />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Bar dataKey="Latencia media" fill="#4F46E5" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Latencia P95" fill="#E11D48" radius={[4, 4, 0, 0]} />
+                    <Legend
+                      verticalAlign="top"
+                      height={30}
+                      iconType="square"
+                      wrapperStyle={{ fontSize: 11, paddingBottom: 8 }}
+                    />
+                    <Bar dataKey="Latencia media (ms)" fill="#4F46E5" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Latencia P95 (ms)" fill="#E11D48" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

@@ -5,6 +5,7 @@ import type {
   ChatQueryRequest,
   ChatQueryResponse,
   ChunkPreview,
+  DatasetPresetListResponse,
   DeleteResponse,
   DocumentResponse,
   DocumentsListResponse,
@@ -93,8 +94,14 @@ export const api = {
     });
   },
 
-  loadSampleDocument(): Promise<DocumentResponse> {
-    return request<DocumentResponse>('/documents/load-sample', {
+  loadSampleDocument(sample: 'architecture' | 'convenio' = 'architecture'): Promise<DocumentResponse> {
+    return request<DocumentResponse>(`/documents/load-sample?sample=${encodeURIComponent(sample)}`, {
+      method: 'POST',
+    });
+  },
+
+  loadAllSampleDocuments(): Promise<DocumentsListResponse> {
+    return request<DocumentsListResponse>('/documents/load-samples', {
       method: 'POST',
     });
   },
@@ -127,8 +134,12 @@ export const api = {
     return request<ModelsResponse>('/benchmarks/models');
   },
 
-  getSampleDataset(): Promise<SampleDatasetResponse> {
-    return request<SampleDatasetResponse>('/benchmarks/dataset/sample');
+  getDatasetPresets(): Promise<DatasetPresetListResponse> {
+    return request<DatasetPresetListResponse>('/benchmarks/datasets');
+  },
+
+  getSampleDataset(preset: 'atlaspay' | 'convenio' | 'combined' = 'atlaspay'): Promise<SampleDatasetResponse> {
+    return request<SampleDatasetResponse>(`/benchmarks/dataset/sample?preset=${encodeURIComponent(preset)}`);
   },
 
   runBenchmark(payload: BenchmarkRunRequest): Promise<BenchmarkRunDetail> {

@@ -572,7 +572,9 @@ export function CopilotPage({ documents, models, onGoToDocuments }: CopilotPageP
             <div className="flex items-center gap-2">
               <FileSearch className="h-4 w-4 text-brand-600" />
               <h2 className="text-sm font-semibold text-slate-900">
-                Evidencia y Ranking RRF
+                {activeTurn?.response.search_mode === 'hybrid' || !activeTurn
+                  ? 'Evidencia y Ranking RRF'
+                  : 'Evidencia y Ranking'}
               </h2>
             </div>
             {activeTurn && (
@@ -659,23 +661,39 @@ export function CopilotPage({ documents, models, onGoToDocuments }: CopilotPageP
                         {/* Score bars */}
                         <div className="mb-2.5 space-y-1.5 rounded-lg bg-slate-50/80 p-2">
                           <ScoreBar
-                            label="RRF"
-                            value={rrfScore}
-                            widthPct={rrfWidth}
+                            label={activeTurn.response.search_mode === 'hybrid' ? 'RRF' : 'Score final'}
+                            value={activeTurn.response.search_mode === 'hybrid' ? rrfScore : chunk.score}
+                            widthPct={
+                              activeTurn.response.search_mode === 'hybrid'
+                                ? rrfWidth
+                                : Math.min(
+                                    100,
+                                    (Math.max(0, chunk.score) /
+                                      Math.max(
+                                        0.001,
+                                        ...activeTurn.response.retrieved_chunks.map((c) => Math.abs(c.score))
+                                      )) *
+                                      100
+                                  )
+                            }
                             barClass="bg-brand-600"
                           />
-                          <ScoreBar
-                            label="Vector"
-                            value={vecScore}
-                            widthPct={vecWidth}
-                            barClass="bg-sky-500"
-                          />
-                          <ScoreBar
-                            label="Léxico"
-                            value={lexScore}
-                            widthPct={lexWidth}
-                            barClass="bg-emerald-500"
-                          />
+                          {chunk.vector_score !== null && (
+                            <ScoreBar
+                              label="Vector"
+                              value={vecScore}
+                              widthPct={vecWidth}
+                              barClass="bg-sky-500"
+                            />
+                          )}
+                          {chunk.lexical_score !== null && (
+                            <ScoreBar
+                              label="Léxico"
+                              value={lexScore}
+                              widthPct={lexWidth}
+                              barClass="bg-emerald-500"
+                            />
+                          )}
                         </div>
 
                         <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-600">
@@ -707,7 +725,7 @@ function ScoreBar({
 }) {
   return (
     <div className="flex items-center gap-2 text-[10px]">
-      <span className="w-10 shrink-0 font-medium text-slate-500">{label}</span>
+      <span className="w-16 shrink-0 font-medium text-slate-500">{label}</span>
       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/80">
         <div
           className={`h-full rounded-full transition-all duration-300 ${barClass}`}

@@ -28,7 +28,7 @@ export function DocumentsPage({ documents, loading, error, onRefresh }: Document
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [loadingSample, setLoadingSample] = useState(false);
+  const [loadingSampleKey, setLoadingSampleKey] = useState<'architecture' | 'convenio' | 'all' | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -93,19 +93,27 @@ export function DocumentsPage({ documents, loading, error, onRefresh }: Document
     }
   };
 
-  const handleLoadSample = async () => {
-    setLoadingSample(true);
+  const handleLoadSample = async (sample: 'architecture' | 'convenio' | 'all') => {
+    setLoadingSampleKey(sample);
     setActionError(null);
     try {
-      const created = await api.loadSampleDocument();
-      await onRefresh();
-      showToast(`Documento demo "${created.filename}" cargado (${created.page_count} págs., ${created.chunk_count} chunks).`);
+      if (sample === 'all') {
+        const res = await api.loadAllSampleDocuments();
+        await onRefresh();
+        showToast(`${res.total} documentos corporativos demo cargados para RAG multi-documento.`);
+      } else {
+        const created = await api.loadSampleDocument(sample);
+        await onRefresh();
+        showToast(
+          `Documento demo "${created.filename}" cargado (${created.page_count} págs., ${created.chunk_count} chunks).`
+        );
+      }
     } catch (err) {
       setActionError(
         err instanceof ApiError ? err.detail : 'No se pudo cargar el documento de demostración.'
       );
     } finally {
-      setLoadingSample(false);
+      setLoadingSampleKey(null);
     }
   };
 
@@ -252,32 +260,54 @@ export function DocumentsPage({ documents, loading, error, onRefresh }: Document
         </div>
 
         {/* 1-click demo card */}
-        <div className="flex flex-col justify-between rounded-xl border border-brand-200/80 bg-gradient-to-br from-brand-50 via-white to-slate-50 p-6 shadow-card">
+        <div className="flex flex-col justify-between rounded-xl border border-brand-200/80 bg-gradient-to-br from-brand-50 via-white to-slate-50 p-5 shadow-card">
           <div>
-            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-brand-100 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700">
+            <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full bg-brand-100 px-2.5 py-0.5 text-[11px] font-semibold text-brand-700">
               <Sparkles className="h-3 w-3" />
-              Inicio rápido
+              Demo 1-clic (multi-documento)
             </div>
             <h3 className="text-sm font-semibold text-slate-900">
-              ¿Sin PDF a mano?
+              Corporativo listo para probar
             </h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-              Carga nuestro documento corporativo de ejemplo listo para probar el Copiloto RAG y el golden dataset de 6 preguntas.
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+              Carga uno o ambos PDFs corporativos con sus Golden Datasets (6, 8 o 14 preguntas).
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void handleLoadSample()}
-            disabled={loadingSample}
-            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loadingSample ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Sparkles className="h-4 w-4" />
-            )}
-            Cargar demo (1 clic)
-          </button>
+          <div className="mt-4 space-y-2">
+            <button
+              type="button"
+              onClick={() => void handleLoadSample('all')}
+              disabled={loadingSampleKey !== null}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {loadingSampleKey === 'all' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              Cargar ambos PDFs (multi-doc)
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void handleLoadSample('architecture')}
+                disabled={loadingSampleKey !== null}
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 transition hover:border-brand-300 hover:text-brand-700 disabled:opacity-60"
+              >
+                {loadingSampleKey === 'architecture' && <Loader2 className="h-3 w-3 animate-spin" />}
+                AtlasPay v3.2
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLoadSample('convenio')}
+                disabled={loadingSampleKey !== null}
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 transition hover:border-brand-300 hover:text-brand-700 disabled:opacity-60"
+              >
+                {loadingSampleKey === 'convenio' && <Loader2 className="h-3 w-3 animate-spin" />}
+                Convenio 2026
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 

@@ -66,6 +66,7 @@ export function BenchmarksPage({
   const initializedModelsRef = useRef(false);
 
   // Golden dataset
+  const [activePreset, setActivePreset] = useState<'atlaspay' | 'convenio' | 'combined'>('atlaspay');
   const [datasetMeta, setDatasetMeta] = useState<{ name: string; description: string }>({
     name: '',
     description: '',
@@ -101,11 +102,12 @@ export function BenchmarksPage({
     }
   }, [models]);
 
-  const loadSampleDataset = async () => {
+  const loadSampleDataset = async (preset: 'atlaspay' | 'convenio' | 'combined' = activePreset) => {
     setDatasetLoading(true);
     setDatasetError(null);
+    setActivePreset(preset);
     try {
-      const res = await api.getSampleDataset();
+      const res = await api.getSampleDataset(preset);
       setDatasetMeta({ name: res.name, description: res.description });
       setDatasetItems(res.items);
       setDatasetModified(false);
@@ -121,7 +123,8 @@ export function BenchmarksPage({
   };
 
   useEffect(() => {
-    void loadSampleDataset();
+    void loadSampleDataset('atlaspay');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Elapsed timer during benchmark execution
@@ -218,7 +221,7 @@ export function BenchmarksPage({
         search_mode: searchMode,
         top_k: topK,
         document_ids: selectedDocIds.length > 0 ? selectedDocIds : undefined,
-        dataset_name: datasetModified ? `${datasetMeta.name || 'custom'}-edited` : datasetMeta.name || 'atlaspay-golden-v1',
+        dataset_name: datasetModified ? `${datasetMeta.name || activePreset}-edited` : activePreset,
         questions: datasetModified ? datasetItems : undefined,
         judge_model: judgeModelId,
         judge_provider: judgeProvider,
@@ -518,7 +521,11 @@ export function BenchmarksPage({
                           m.available ? 'bg-emerald-500' : 'bg-slate-300'
                         }`}
                       />
-                      {m.available ? 'Disponible' : 'No activo'}
+                      {m.available
+                        ? 'Disponible'
+                        : m.required_env
+                          ? `Requiere ${m.required_env}`
+                          : 'No activo'}
                     </span>
                   </div>
                 </button>
@@ -532,7 +539,7 @@ export function BenchmarksPage({
       <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-card">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <FlaskConical className="h-4 w-4 text-brand-600" />
               <h2 className="text-sm font-semibold text-slate-900">
                 Golden Dataset ({datasetItems.length} preguntas)
@@ -545,18 +552,31 @@ export function BenchmarksPage({
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
               {datasetMeta.description ||
-                'Edita preguntas, añade casos de abstención o restaura el conjunto de muestra.'}
+                'Edita preguntas, añade casos de abstención o selecciona un preset.'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={activePreset}
+              onChange={(e) =>
+                void loadSampleDataset(e.target.value as 'atlaspay' | 'convenio' | 'combined')
+              }
+              disabled={datasetLoading}
+              aria-label="Preset de dataset"
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm focus:border-brand-500 focus:outline-none"
+            >
+              <option value="atlaspay">AtlasPay Arquitectura v3.2 (6 preguntas)</option>
+              <option value="convenio">Convenio TIC &amp; Políticas RRHH 2026 (8 preguntas)</option>
+              <option value="combined">Suite Multi-Documento Combinada (14 preguntas)</option>
+            </select>
             <button
               type="button"
-              onClick={() => void loadSampleDataset()}
+              onClick={() => void loadSampleDataset(activePreset)}
               disabled={datasetLoading}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Restaurar demo
+              Restaurar preset
             </button>
             <button
               type="button"

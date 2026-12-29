@@ -118,6 +118,8 @@ export interface ModelInfo {
   description: string;
   context_window: number;
   available: boolean;
+  required_env?: string | null;
+  vendor?: string;
 }
 
 export interface ModelsResponse {
@@ -125,6 +127,20 @@ export interface ModelsResponse {
   default_model: string;
   judge_model: string;
   judge_provider: ProviderType;
+  ollama_available?: boolean;
+}
+
+export interface DatasetPresetInfo {
+  preset_id: string;
+  name: string;
+  label: string;
+  description: string;
+  total_items: number;
+  document_filenames: string[];
+}
+
+export interface DatasetPresetListResponse {
+  presets: DatasetPresetInfo[];
 }
 
 export interface GoldenItem {

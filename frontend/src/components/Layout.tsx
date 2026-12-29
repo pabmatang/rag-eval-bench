@@ -7,10 +7,12 @@ import {
   FlaskConical,
   Menu,
   MessageSquareText,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
   Sparkles,
+  Sun,
   X,
 } from 'lucide-react';
 import type { HealthResponse } from '../types/api';
@@ -26,6 +28,8 @@ interface LayoutProps {
   onRefreshHealth: () => void;
   documentCount: number;
   benchmarkCount: number;
+  isDark: boolean;
+  onToggleTheme: () => void;
   children: React.ReactNode;
 }
 
@@ -89,6 +93,8 @@ export function Layout({
   onRefreshHealth,
   documentCount,
   benchmarkCount,
+  isDark,
+  onToggleTheme,
   children,
 }: LayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -317,6 +323,26 @@ export function Layout({
                 <span>Conectando…</span>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+              title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+            >
+              {isDark ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="hidden md:inline">Claro</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-brand-600" />
+                  <span className="hidden md:inline">Oscuro</span>
+                </>
+              )}
+            </button>
 
             <button
               type="button"

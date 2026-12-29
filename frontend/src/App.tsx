@@ -21,6 +21,18 @@ function getErrorMessage(err: unknown, fallback: string): string {
 
 export default function App() {
   const [activeRoute, setActiveRoute] = useState<NavRoute>('copilot');
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const saved = window.localStorage.getItem('rag-eval-bench-theme');
+    if (saved === 'dark') return true;
+    if (saved === 'light') return false;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark);
+    window.localStorage.setItem('rag-eval-bench-theme', isDark ? 'dark' : 'light');
+  }, [isDark]);
 
   // Backend health
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -133,6 +145,8 @@ export default function App() {
       onRefreshHealth={() => void fetchHealth()}
       documentCount={documents.length}
       benchmarkCount={runs.length}
+      isDark={isDark}
+      onToggleTheme={() => setIsDark((prev) => !prev)}
     >
       {activeRoute === 'copilot' && (
         <CopilotPage
@@ -169,6 +183,7 @@ export default function App() {
           runs={runs}
           selectedRunId={selectedRunId}
           initialRunDetail={latestRunDetail}
+          isDark={isDark}
           onSelectRunId={(id) => {
             if (latestRunDetail && latestRunDetail.id !== id) {
               setLatestRunDetail(null);
