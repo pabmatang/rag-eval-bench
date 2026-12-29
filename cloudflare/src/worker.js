@@ -3,6 +3,8 @@ import {
   APP_VERSION,
   CHUNK_OVERLAP,
   CHUNK_SIZE,
+  CONVENIO_DOCUMENT,
+  DATASET_PRESETS,
   EMBEDDING_DIM,
   GOLDEN_DATASET,
   MAX_UPLOAD_MB,
@@ -38,6 +40,25 @@ const ABSTENTION_PATTERNS = [
 ];
 
 const CITATION_GROUP_RE = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
+const FILE_PAGE_CITATION_RE = /\[([^\]\[,\n]+\.pdf)\s*[,|]\s*(?:p[aá]g\.?|p\.?)\s*(\d{1,4})\s*\]/gi;
+
+const OPEN_ENDED_PATTERNS = [
+  'resume', 'resumen', 'resumir', 'sintetiza', 'puntos clave', 'objetivos principales',
+  'vision general', 'metricas', 'cifras', 'fechas', 'importes', 'valores', 'riesgos',
+  'limitaciones', 'requisitos', 'cumplimiento', 'normativa', 'obligaciones', 'politicas',
+  'conclusiones', 'hallazgos', 'que incluye', 'que establece', 'que describe', 'explica',
+  'describe', 'enumera', 'lista', 'summary', 'summarize', 'key points', 'overview',
+  'metrics', 'figures', 'dates', 'risks', 'limitations', 'requirements', 'compliance',
+];
+const METRICS_INTENT = new Set(['metricas', 'cifras', 'fechas', 'numeros', 'valores', 'importes', 'porcentaje', 'plazo', 'sla']);
+const RISK_INTENT = new Set(['riesgos', 'limitaciones', 'requisitos', 'cumplimiento', 'seguridad', 'normativa', 'cifrado', 'certificaciones', 'prohibido', 'incidente', 'auditoria', 'dpa']);
+const GENERIC_QUERY_TOKENS = new Set([
+  'documento', 'documentos', 'archivo', 'archivos', 'texto', 'informacion', 'mencionadas',
+  'mencionados', 'relevantes', 'principales', 'clave', 'general', 'generales', 'indica',
+  'explica', 'resume', 'resumen', 'describe', 'describen', 'corresponden', 'corresponde',
+  'establece', 'incluye', 'dice', 'cual', 'cuales', 'cuanto', 'cuantos', 'fecha', 'prevista',
+  'datos', 'puntos', 'objetivos', 'segun',
+]);
 
 function foldText(text) {
   return (text || '')
@@ -193,11 +214,42 @@ function detectAbstention(answer) {
 
 function extractCitations(answer, retrievedChunks) {
   const byIdx = new Map();
-  for (const c of retrievedChunks) byIdx.set(c.citation_index, c);
+  const byFilePage = new Map();
+  for (const c of retrievedChunks) {
+    byIdx.set(c.citation_index, c);
+    const key = `${c.filename.toLowerCase()}::${c.page_number}`;
+    if (!byFilePage.has(key)) byFilePage.set(key, c);
+  }
 
   const validSeen = new Set();
   const invalidSeen = new Set();
   const citations = [];
+
+  const pushValid = (chunk) => {
+    if (validSeen.has(chunk.citation_index)) return;
+    validSeen.add(chunk.citation_index);
+    const snippet = chunk.content.length > 220 ? `${chunk.content.slice(0, 217).trim()}...` : chunk.content;
+    citations.push({
+      index: chunk.citation_index,
+      chunk_id: chunk.chunk_id,
+      document_id: chunk.document_id,
+      filename: chunk.filename,
+      page_number: chunk.page_number,
+      excerpt: snippet,
+      valid: true,
+    });
+  };
+
+  FILE_PAGE_CITATION_RE.lastIndex = 0;
+  let fm;
+  while ((fm = FILE_PAGE_CITATION_RE.exec(answer || '')) !== null) {
+    const key = `${fm[1].trim().toLowerCase()}::${Number.parseInt(fm[2], 10)}`;
+    if (byFilePage.has(key)) {
+      pushValid(byFilePage.get(key));
+    } else {
+      invalidSeen.add(Number.parseInt(fm[2], 10) || 0);
+    }
+  }
 
   CITATION_GROUP_RE.lastIndex = 0;
   let match;
@@ -206,20 +258,7 @@ function extractCitations(answer, retrievedChunks) {
     for (const num of nums) {
       if (!Number.isFinite(num)) continue;
       if (byIdx.has(num)) {
-        if (!validSeen.has(num)) {
-          validSeen.add(num);
-          const chunk = byIdx.get(num);
-          const snippet = chunk.content.length > 220 ? `${chunk.content.slice(0, 217).trim()}...` : chunk.content;
-          citations.push({
-            index: num,
-            chunk_id: chunk.chunk_id,
-            document_id: chunk.document_id,
-            filename: chunk.filename,
-            page_number: chunk.page_number,
-            excerpt: snippet,
-            valid: true,
-          });
-        }
+        pushValid(byIdx.get(num));
       } else {
         invalidSeen.add(num);
       }
@@ -404,10 +443,15 @@ function tokenCoverage(questionTokens, textTokensSet, textStemsSet) {
 }
 
 function synthesizeMockAnswer(question, retrievedChunks, modelId) {
-  const qTokensList = tokenize(question);
-  const qTokens = new Set(qTokensList);
-  const jitter = (stableHashInt(`${modelId}:${question}`) % 70) - 20;
+  const qFolded = foldText(question);
+  const openEnded = OPEN_ENDED_PATTERNS.some((p) => qFolded.includes(p));
+  const qAll = tokenize(question);
+  const qSpecific = qAll.filter((t) => !GENERIC_QUERY_TOKENS.has(t));
+  const qTokens = new Set(qSpecific.length > 0 ? qSpecific : qAll);
+  const wantsMetrics = qAll.some((t) => METRICS_INTENT.has(t));
+  const wantsRisks = qAll.some((t) => RISK_INTENT.has(t));
 
+  const jitter = (stableHashInt(`${modelId}:${question}`) % 70) - 20;
   let baseLatency = 420;
   if (modelId.includes('fast')) baseLatency = 165;
   else if (modelId.includes('local')) baseLatency = 680;
@@ -416,11 +460,20 @@ function synthesizeMockAnswer(question, retrievedChunks, modelId) {
   const contextText = retrievedChunks.map((c) => c.content).join('\n');
   const ctxTokens = new Set(tokenize(contextText));
   const ctxStems = new Set([...ctxTokens].map(stemToken));
+  const exactCtxHits = [...qTokens].filter((t) => ctxTokens.has(t));
+  const missingCompletely = [...qTokens].filter((t) => !ctxTokens.has(t) && !ctxStems.has(stemToken(t)));
+  const missingRatio = qTokens.size > 0 ? missingCompletely.length / qTokens.size : 0;
   const coverage = tokenCoverage(qTokens, ctxTokens, ctxStems);
-
   const tokensIn = estimateTokens(question) + estimateTokens(contextText) + 110;
 
-  if (retrievedChunks.length === 0 || coverage < 0.38) {
+  if (
+    retrievedChunks.length === 0 ||
+    (!openEnded && (
+      exactCtxHits.length === 0 ||
+      coverage < 0.36 ||
+      (qTokens.size <= 7 && missingCompletely.length >= 2 && missingRatio >= 0.35)
+    ))
+  ) {
     const answer =
       'No encuentro información suficiente en los documentos proporcionados para responder con precisión a esta pregunta sin especular.';
     return {
@@ -431,37 +484,65 @@ function synthesizeMockAnswer(question, retrievedChunks, modelId) {
     };
   }
 
-  // Score sentences across retrieved chunks
   const scored = [];
   for (const chunk of retrievedChunks) {
     for (const sentence of splitSentences(chunk.content)) {
       const sTokens = new Set(tokenize(sentence));
       const sStems = new Set([...sTokens].map(stemToken));
       const cov = tokenCoverage(qTokens, sTokens, sStems);
-      const numericBonus = /\d/.test(sentence) ? 0.12 : 0;
+      let intentBonus = 0;
+      if (wantsMetrics && (/\d/.test(sentence) || sentence.includes('%') || sTokens.has('eur'))) intentBonus += 0.35;
+      if (wantsRisks && [...sTokens].some((t) => RISK_INTENT.has(t))) intentBonus += 0.35;
+      if (openEnded && sentence.length >= 40) intentBonus += 0.12;
+      const numericBonus = /\d/.test(sentence) ? 0.08 : 0;
+      const rankBonus = 0.06 / Math.max(1, chunk.citation_index);
       scored.push({
         sentence,
-        citationIndex: chunk.citation_index,
-        score: cov + numericBonus,
+        chunk,
+        score: cov + intentBonus + numericBonus + rankBonus,
       });
     }
   }
   scored.sort((a, b) => b.score - a.score);
 
+  const maxItems = modelId.includes('fast') ? 2 : 3;
+  const chosen = [];
+  const usedChunkIds = new Set();
+  const seenKeys = new Set();
+
+  for (const item of scored) {
+    if (usedChunkIds.has(item.chunk.chunk_id)) continue;
+    const key = item.sentence.toLowerCase().slice(0, 60);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    usedChunkIds.add(item.chunk.chunk_id);
+    chosen.push(item);
+    if (chosen.length >= maxItems) break;
+  }
+  if (chosen.length < maxItems) {
+    for (const item of scored) {
+      const key = item.sentence.toLowerCase().slice(0, 60);
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      chosen.push(item);
+      if (chosen.length >= maxItems) break;
+    }
+  }
+
+  const formatted = chosen.map(
+    (s) => `${s.sentence.replace(/[.\s]+$/, '')} [${s.chunk.filename}, pág. ${s.chunk.page_number}].`
+  );
+
   let answer;
-  if (modelId.includes('fast')) {
-    const top = scored.slice(0, 2);
-    answer = top.map((s) => `${s.sentence} [${s.citationIndex}]`).join(' ');
-  } else if (modelId.includes('local')) {
-    const top = scored.slice(0, 3);
-    const shouldDropCitation = (stableHashInt(question) % 5) === 0;
-    answer = top
-      .map((s, idx) => (shouldDropCitation && idx === 1 ? s.sentence : `${s.sentence} [${s.citationIndex}]`))
-      .join(' ');
+  if (openEnded) {
+    const lead = wantsMetrics
+      ? 'Principales métricas, cifras y fechas identificadas en los documentos:'
+      : wantsRisks
+        ? 'Riesgos, controles y requisitos de cumplimiento identificados:'
+        : 'Resumen de los puntos clave encontrados en los documentos:';
+    answer = `${lead}\n${formatted.map((f) => `• ${f}`).join('\n')}`;
   } else {
-    const top = scored.slice(0, 4);
-    const bullets = top.map((s) => `• ${s.sentence} [${s.citationIndex}]`).join('\n');
-    answer = `Según la documentación indexada, estos son los hallazgos verificados:\n${bullets}`;
+    answer = formatted.join(' ');
   }
 
   return {
@@ -472,20 +553,44 @@ function synthesizeMockAnswer(question, retrievedChunks, modelId) {
   };
 }
 
+function resolveVendorCredentials(env, modelId) {
+  const lower = (modelId || '').toLowerCase();
+  if (lower.startsWith('gemini-')) {
+    return {
+      apiBase: env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com/v1beta/openai',
+      apiKey: env.GEMINI_API_KEY || '',
+      requiredEnv: 'GEMINI_API_KEY',
+    };
+  }
+  if (lower.startsWith('llama-3.1-8b-instant') || lower.includes('70b-versatile')) {
+    return {
+      apiBase: env.GROQ_API_BASE || 'https://api.groq.com/openai/v1',
+      apiKey: env.GROQ_API_KEY || '',
+      requiredEnv: 'GROQ_API_KEY',
+    };
+  }
+  return {
+    apiBase: env.OPENAI_API_BASE || 'https://api.openai.com/v1',
+    apiKey: env.OPENAI_API_KEY || '',
+    requiredEnv: 'OPENAI_API_KEY',
+  };
+}
+
 async function generateAnswer(env, modelId, provider, question, retrievedChunks) {
-  if (provider === 'openai_compatible' && env.OPENAI_API_KEY) {
+  const creds = resolveVendorCredentials(env, modelId);
+  if (provider === 'openai_compatible' && creds.apiKey) {
     const started = performance.now();
-    const baseUrl = (env.OPENAI_API_BASE || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const baseUrl = creds.apiBase.replace(/\/+$/, '');
     const contextBlock = retrievedChunks
       .map((c) => `[${c.citation_index}] (${c.filename}, pág. ${c.page_number}): ${c.content}`)
       .join('\n\n');
     const systemPrompt =
-      'Eres un copiloto documental estricto. Responde en español usando únicamente el contexto proporcionado, citando cada afirmación con [n]. Si la información no está en el contexto, responde exactamente: "No encuentro información suficiente en los documentos proporcionados".';
+      'Eres un copiloto documental estricto. Responde en español usando únicamente el contexto proporcionado, citando cada afirmación con [nombre_archivo.pdf, pág. X]. Si la información no está en el contexto, responde exactamente: "No encuentro información suficiente en los documentos proporcionados".';
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${env.OPENAI_API_KEY}`,
+        Authorization: `Bearer ${creds.apiKey}`,
       },
       body: JSON.stringify({
         model: modelId,
@@ -583,7 +688,14 @@ function aggregateSummaries(results) {
     const avgQual = (avgFaith + avgRel + avgCorr) / 3;
     const hallRate = completed.filter((r) => r.hallucination_detected).length / denom;
     const citRate = completed.filter((r) => r.has_citations).length / denom;
-    const avgCitPrec = completed.reduce((s, r) => s + r.citation_precision, 0) / denom;
+    // Exclude correctly abstained unanswerable questions with zero citations from precision.
+    const citationEligible = completed.filter(
+      (r) => !(r.is_unanswerable && r.abstained && !r.has_citations)
+    );
+    const avgCitPrec =
+      citationEligible.length > 0
+        ? citationEligible.reduce((s, r) => s + r.citation_precision, 0) / citationEligible.length
+        : 0;
 
     const abstRows = completed.filter((r) => r.abstention_correct !== null && r.abstention_correct !== undefined);
     const abstAcc =
@@ -884,19 +996,36 @@ export default {
         });
       }
 
-      // POST /api/v1/documents/load-sample
+      // POST /api/v1/documents/load-sample?sample=architecture|convenio
       if (method === 'POST' && path === '/api/v1/documents/load-sample') {
-        const hash = await sha256Hex(
-          SAMPLE_DOCUMENT.pages.map((p) => p.text).join('\n---PAGE---\n')
-        );
+        const sampleKey = (url.searchParams.get('sample') || 'architecture').toLowerCase();
+        const targetDoc = sampleKey === 'convenio' ? CONVENIO_DOCUMENT : SAMPLE_DOCUMENT;
+        const hash = await sha256Hex(targetDoc.pages.map((p) => p.text).join('\n---PAGE---\n'));
         const { doc } = await indexDocumentPages(
           db,
-          SAMPLE_DOCUMENT.filename,
-          SAMPLE_DOCUMENT.file_size_bytes,
+          targetDoc.filename,
+          targetDoc.file_size_bytes,
           hash,
-          SAMPLE_DOCUMENT.pages
+          targetDoc.pages
         );
         return jsonResponse(doc, 200);
+      }
+
+      // POST /api/v1/documents/load-samples
+      if (method === 'POST' && path === '/api/v1/documents/load-samples') {
+        const loaded = [];
+        for (const targetDoc of [SAMPLE_DOCUMENT, CONVENIO_DOCUMENT]) {
+          const hash = await sha256Hex(targetDoc.pages.map((p) => p.text).join('\n---PAGE---\n'));
+          const { doc } = await indexDocumentPages(
+            db,
+            targetDoc.filename,
+            targetDoc.file_size_bytes,
+            hash,
+            targetDoc.pages
+          );
+          loaded.push(doc);
+        }
+        return jsonResponse({ documents: loaded, total: loaded.length }, 200);
       }
 
       // POST /api/v1/documents/upload
@@ -1019,26 +1148,63 @@ export default {
 
       // GET /api/v1/benchmarks/models
       if (method === 'GET' && path === '/api/v1/benchmarks/models') {
-        const models = Object.values(MODEL_CATALOG).map((m) => ({
-          ...m,
-          available: m.provider === 'mock' ? true : m.provider === 'openai_compatible' ? Boolean(env.OPENAI_API_KEY) : false,
-        }));
+        const models = Object.values(MODEL_CATALOG).map((m) => {
+          if (m.provider === 'mock') return { ...m, available: true };
+          if (m.provider === 'ollama') return { ...m, available: false };
+          const creds = resolveVendorCredentials(env, m.model_id);
+          return { ...m, available: Boolean(creds.apiKey), required_env: creds.requiredEnv };
+        });
         return jsonResponse({
           models,
           default_model: env.OPENAI_API_KEY ? 'gpt-4o-mini' : 'mock-rag-pro',
           judge_model: 'mock-rag-judge',
           judge_provider: 'mock',
+          ollama_available: false,
         });
       }
 
-      // GET /api/v1/benchmarks/dataset/sample
-      if (method === 'GET' && path === '/api/v1/benchmarks/dataset/sample') {
+      // GET /api/v1/benchmarks/datasets
+      if (method === 'GET' && path === '/api/v1/benchmarks/datasets') {
         return jsonResponse({
-          name: GOLDEN_DATASET.name,
-          description: GOLDEN_DATASET.description,
-          version: GOLDEN_DATASET.version,
-          total_items: GOLDEN_DATASET.items.length,
-          items: GOLDEN_DATASET.items,
+          presets: [
+            {
+              preset_id: 'atlaspay',
+              name: DATASET_PRESETS.atlaspay.name,
+              label: `AtlasPay Arquitectura v3.2 (${DATASET_PRESETS.atlaspay.items.length} preguntas)`,
+              description: DATASET_PRESETS.atlaspay.description,
+              total_items: DATASET_PRESETS.atlaspay.items.length,
+              document_filenames: ['sample_architecture.pdf'],
+            },
+            {
+              preset_id: 'convenio',
+              name: DATASET_PRESETS.convenio.name,
+              label: `Convenio TIC & Políticas RRHH 2026 (${DATASET_PRESETS.convenio.items.length} preguntas)`,
+              description: DATASET_PRESETS.convenio.description,
+              total_items: DATASET_PRESETS.convenio.items.length,
+              document_filenames: ['convenio_tic_rrhh_2026.pdf'],
+            },
+            {
+              preset_id: 'combined',
+              name: DATASET_PRESETS.combined.name,
+              label: `Suite Multi-Documento Combinada (${DATASET_PRESETS.combined.items.length} preguntas)`,
+              description: DATASET_PRESETS.combined.description,
+              total_items: DATASET_PRESETS.combined.items.length,
+              document_filenames: ['sample_architecture.pdf', 'convenio_tic_rrhh_2026.pdf'],
+            },
+          ],
+        });
+      }
+
+      // GET /api/v1/benchmarks/dataset/sample?preset=atlaspay|convenio|combined
+      if (method === 'GET' && path === '/api/v1/benchmarks/dataset/sample') {
+        const presetKey = (url.searchParams.get('preset') || 'atlaspay').toLowerCase();
+        const ds = DATASET_PRESETS[presetKey] || GOLDEN_DATASET;
+        return jsonResponse({
+          name: ds.name,
+          description: ds.description,
+          version: ds.version,
+          total_items: ds.items.length,
+          items: ds.items,
         });
       }
 
@@ -1054,11 +1220,12 @@ export default {
           ? body.search_mode
           : 'hybrid';
         const topK = Math.min(20, Math.max(1, Number(body.top_k) || 5));
+        const presetObj = DATASET_PRESETS[(body.dataset_name || 'atlaspay').toLowerCase()] || GOLDEN_DATASET;
         const questions =
           Array.isArray(body.questions) && body.questions.length > 0
             ? body.questions
-            : GOLDEN_DATASET.items;
-        const datasetName = body.dataset_name || GOLDEN_DATASET.name;
+            : presetObj.items;
+        const datasetName = body.questions?.length ? body.dataset_name || 'custom' : presetObj.name;
         const judgeModel = body.judge_model || 'mock-rag-judge';
         const judgeProvider = body.judge_provider || 'mock';
 

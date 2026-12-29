@@ -1,7 +1,7 @@
 // Exact mirror of backend/data/sample/* and backend/app/core/config.py MODEL_CATALOG
 
 export const APP_NAME = 'rag-eval-bench';
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 export const EMBEDDING_DIM = 384;
 export const RRF_K = 60;
 export const CHUNK_SIZE = 700;
@@ -16,9 +16,11 @@ export const MODEL_CATALOG = {
     input_price_per_1m: 0.25,
     output_price_per_1m: 1.0,
     is_local: false,
-    description: 'Baseline empresarial simulado con citas estrictas y abstención fiable.',
+    description: 'Baseline empresarial determinista con citas estrictas y abstención fiable.',
     context_window: 128000,
     available: true,
+    required_env: null,
+    vendor: 'demo',
   },
   'mock-rag-fast': {
     model_id: 'mock-rag-fast',
@@ -27,9 +29,11 @@ export const MODEL_CATALOG = {
     input_price_per_1m: 0.05,
     output_price_per_1m: 0.15,
     is_local: false,
-    description: 'Modelo económico de baja latencia con síntesis concisa de un único chunk.',
+    description: 'Modelo económico de baja latencia con síntesis concisa (1–2 chunks).',
     context_window: 64000,
     available: true,
+    required_env: null,
+    vendor: 'demo',
   },
   'mock-local-llama': {
     model_id: 'mock-local-llama',
@@ -38,42 +42,105 @@ export const MODEL_CATALOG = {
     input_price_per_1m: 0.0,
     output_price_per_1m: 0.0,
     is_local: true,
-    description: 'Despliegue local Ollama simulado con coste API de $0.00.',
+    description: 'Despliegue local Ollama simulado con coste API de $0.00/1M.',
     context_window: 32768,
     available: true,
+    required_env: null,
+    vendor: 'demo',
+  },
+  'llama3.2:3b': {
+    model_id: 'llama3.2:3b',
+    display_name: 'Llama 3.2 3B (Ollama)',
+    provider: 'ollama',
+    input_price_per_1m: 0.0,
+    output_price_per_1m: 0.0,
+    is_local: true,
+    description: 'Modelo local Llama 3.2 3B servido por Ollama (OLLAMA_BASE_URL).',
+    context_window: 128000,
+    available: false,
+    required_env: 'OLLAMA_BASE_URL',
+    vendor: 'ollama',
+  },
+  'qwen2.5:7b': {
+    model_id: 'qwen2.5:7b',
+    display_name: 'Qwen 2.5 7B (Ollama)',
+    provider: 'ollama',
+    input_price_per_1m: 0.0,
+    output_price_per_1m: 0.0,
+    is_local: true,
+    description: 'Modelo local Qwen 2.5 7B servido por Ollama (OLLAMA_BASE_URL).',
+    context_window: 32768,
+    available: false,
+    required_env: 'OLLAMA_BASE_URL',
+    vendor: 'ollama',
   },
   'gpt-4o-mini': {
     model_id: 'gpt-4o-mini',
-    display_name: 'GPT-4o mini',
+    display_name: 'GPT-4o mini (OpenAI)',
     provider: 'openai_compatible',
     input_price_per_1m: 0.15,
     output_price_per_1m: 0.6,
     is_local: false,
-    description: 'Modelo OpenAI-compatible económico (requiere secret OPENAI_API_KEY).',
+    description: 'Modelo económico de OpenAI (requiere OPENAI_API_KEY).',
     context_window: 128000,
     available: false,
+    required_env: 'OPENAI_API_KEY',
+    vendor: 'openai',
   },
   'gpt-4o': {
     model_id: 'gpt-4o',
-    display_name: 'GPT-4o',
+    display_name: 'GPT-4o (OpenAI)',
     provider: 'openai_compatible',
     input_price_per_1m: 2.5,
     output_price_per_1m: 10.0,
     is_local: false,
-    description: 'Modelo insignia OpenAI-compatible (requiere secret OPENAI_API_KEY).',
+    description: 'Modelo insignia de razonamiento de OpenAI (requiere OPENAI_API_KEY).',
     context_window: 128000,
     available: false,
+    required_env: 'OPENAI_API_KEY',
+    vendor: 'openai',
   },
-  'gemini-2.0-flash': {
-    model_id: 'gemini-2.0-flash',
-    display_name: 'Gemini 2.0 Flash',
+  'gemini-2.5-flash': {
+    model_id: 'gemini-2.5-flash',
+    display_name: 'Gemini 2.5 Flash (Google)',
+    provider: 'openai_compatible',
+    input_price_per_1m: 0.3,
+    output_price_per_1m: 2.5,
+    is_local: false,
+    description: 'Gemini 2.5 Flash vía endpoint OpenAI-compatible (requiere GEMINI_API_KEY).',
+    context_window: 1000000,
+    available: false,
+    required_env: 'GEMINI_API_KEY',
+    api_base: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    vendor: 'gemini',
+  },
+  'gemini-2.5-flash-lite': {
+    model_id: 'gemini-2.5-flash-lite',
+    display_name: 'Gemini 2.5 Flash-Lite (Google)',
     provider: 'openai_compatible',
     input_price_per_1m: 0.1,
     output_price_per_1m: 0.4,
     is_local: false,
-    description: 'Gemini rápido vía endpoint OpenAI-compatible (requiere OPENAI_API_KEY).',
+    description: 'Gemini ultrarrápido y económico vía Google AI Studio (requiere GEMINI_API_KEY).',
     context_window: 1000000,
     available: false,
+    required_env: 'GEMINI_API_KEY',
+    api_base: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    vendor: 'gemini',
+  },
+  'llama-3.1-8b-instant': {
+    model_id: 'llama-3.1-8b-instant',
+    display_name: 'Llama 3.1 8B Instant (Groq)',
+    provider: 'openai_compatible',
+    input_price_per_1m: 0.05,
+    output_price_per_1m: 0.08,
+    is_local: false,
+    description: 'Inferencia ultrarrápida Llama 3.1 8B en Groq (requiere GROQ_API_KEY).',
+    context_window: 131072,
+    available: false,
+    required_env: 'GROQ_API_KEY',
+    api_base: 'https://api.groq.com/openai/v1',
+    vendor: 'groq',
   },
   'llama-3.3-70b-versatile': {
     model_id: 'llama-3.3-70b-versatile',
@@ -82,9 +149,12 @@ export const MODEL_CATALOG = {
     input_price_per_1m: 0.59,
     output_price_per_1m: 0.79,
     is_local: false,
-    description: 'Llama 3.3 70B de alto rendimiento vía Groq (requiere OPENAI_API_KEY).',
+    description: 'Llama 3.3 70B de alto rendimiento en Groq (requiere GROQ_API_KEY).',
     context_window: 128000,
     available: false,
+    required_env: 'GROQ_API_KEY',
+    api_base: 'https://api.groq.com/openai/v1',
+    vendor: 'groq',
   },
 };
 
@@ -140,6 +210,65 @@ export const SAMPLE_DOCUMENT = {
         'Las copias de seguridad completas de la base de datos se ejecutan diariamente a las 02:00 UTC y los archivos WAL incrementales se archivan cada 60 segundos en almacenamiento cifrado en otra región geográfica.',
         'Los simulacros de conmutación por error (failover DR drills) se realizan trimestralmente en entorno de staging replicado y de forma semestral mediante pruebas controladas en producción (GameDays).',
         'Para incidentes de severidad SEV-1 (caída total o impacto superior al 10% de transacciones), el equipo SRE de guardia dispone de 5 minutos para acusar recibo (MTTA), publica actualizaciones cada 30 minutos en la página de estado y entrega un informe post-mortem sin culpa en un plazo máximo de 48 horas hábiles.',
+      ].join('\n\n'),
+    },
+  ],
+};
+
+export const CONVENIO_DOCUMENT = {
+  filename: 'convenio_tic_rrhh_2026.pdf',
+  file_size_bytes: 54218,
+  pages: [
+    {
+      page_number: 1,
+      text: [
+        'Objeto, Ámbito y Modalidades de Teletrabajo (Art. 1–3)',
+        'Convenio Interno TIC y Política de Personas, Teletrabajo y Cumplimiento 2026 de Grupo NovaTech España S.L., vigente desde el 1 de enero de 2026 hasta el 31 de diciembre de 2026, aplicable a toda la plantilla en Madrid, Barcelona y Málaga.',
+        'Art. 1 — Modalidad de trabajo híbrido: El personal técnico y de producto podrá acogerse al modelo híbrido de 3 días de teletrabajo remoto y 2 días presenciales en oficina a la semana.',
+        'Art. 2 — Compensación de gastos de teletrabajo: La empresa abonará una compensación económica fija de 65 EUR/mes brutos por gastos de conexión, fibra y electricidad.',
+        'Art. 3 — Horario flexible y jornada intensiva de verano: La franja flexible de entrada se fija entre las 08:00 y las 09:30 horas. La jornada intensiva de verano se aplica del 15 de junio al 15 de septiembre en horario continuado de 08:00 a 15:00 horas.',
+      ].join('\n\n'),
+    },
+    {
+      page_number: 2,
+      text: [
+        'Permisos Retribuidos y Vacaciones Anuales (Art. 4–6)',
+        'Art. 4 — Permisos retribuidos por circunstancias personales: Por matrimonio o registro de pareja de hecho corresponden 15 días naturales ininterrumpidos. Por mudanza o traslado del domicilio habitual corresponden 2 días laborables presentando justificante oficial de empadronamiento.',
+        'Art. 5 — Cuidado de familiares y hospitalización: Corresponden 5 días laborables retribuidos por accidente o enfermedad grave u hospitalización de cónyuge, pareja de hecho o familiares hasta 2.º grado.',
+        'Art. 6 — Vacaciones anuales: Cada persona trabajadora dispone de 23 días laborables de vacaciones retribuidas por año natural completo, pudiendo trasladar hasta 5 días al primer trimestre del año siguiente.',
+      ].join('\n\n'),
+    },
+    {
+      page_number: 3,
+      text: [
+        'Bandas Salariales Orientativas y Retribución Flexible (Art. 7–8)',
+        'Art. 7 — Bandas salariales TIC orientativas 2026: nivel Junior de 24.000 a 28.000 EUR brutos anuales; nivel Mid de 32.000 a 42.000 EUR brutos anuales; y nivel Senior de 45.000 a 58.000 EUR brutos anuales, con revisión anual en abril.',
+        'Art. 8 — Retribución flexible y beneficios: La plantilla puede destinar hasta el 30% de su salario bruto anual al plan de retribución flexible (restaurante, transporte, guardería, seguro médico y formación).',
+        'La compañía cofinancia hasta 1.200 EUR/año por persona para certificaciones cloud/IA y asistencia a conferencias técnicas.',
+      ].join('\n\n'),
+    },
+    {
+      page_number: 4,
+      text: [
+        'Dietas de Viaje, Kilometraje y Gastos de Desplazamiento (Art. 9)',
+        'Art. 9 — Compensación de viajes corporativos: La dieta nacional con pernocta está fijada en 68 EUR/día para manutención completa. Para desplazamientos sin pernocta superiores a 8 horas se abona media dieta de 34 EUR/día.',
+        'El reembolso de kilometraje en vehículo propio autorizado se establece en 0,26 EUR/km. El tope de hotel es de 120 EUR/noche en capitales y 145 EUR/noche en Madrid y Barcelona.',
+      ].join('\n\n'),
+    },
+    {
+      page_number: 5,
+      text: [
+        'Seguridad de la Información y Uso de IA Corporativa (Art. 10–11)',
+        'Art. 10 — Uso responsable de IA generativa: Queda terminantemente prohibido introducir datos personales identificables (PII), credenciales, secretos de clientes o código propietario en modelos públicos sin acuerdo DPA y cláusula de no-entrenamiento firmada.',
+        'Art. 11 — Gestión de incidentes críticos de seguridad (SEC-P1): Ante un incidente crítico código SEC-P1, se debe realizar notificación obligatoria al Delegado de Protección de Datos (DPO) y al CISO en menos de 4 horas desde la detección.',
+      ].join('\n\n'),
+    },
+    {
+      page_number: 6,
+      text: [
+        'Auditoría, Retención de Logs y Gobernanza de Cumplimiento (Art. 12)',
+        'Art. 12 — Trazabilidad y retención de registros de auditoría: El periodo obligatorio de retención de logs de seguridad, accesos y trazas de llamadas a modelos corporativos es de 18 meses en almacenamiento inmutable cifrado con AES-256.',
+        'Las vulnerabilidades críticas (CVSS >= 9.0) deben corregirse en 72 horas, las altas (7.0–8.9) en 15 días naturales y las medias (4.0–6.9) en 45 días naturales.',
       ].join('\n\n'),
     },
   ],
@@ -212,4 +341,103 @@ export const GOLDEN_DATASET = {
       is_unanswerable: true,
     },
   ],
+};
+
+export const CONVENIO_DATASET = {
+  name: 'novatech-convenio-2026',
+  version: '1.0.0',
+  description:
+    'Golden dataset de 8 preguntas sobre el Convenio Interno TIC y Política de Personas 2026 de Grupo NovaTech España (6 respondibles + 2 preguntas trampa de abstención).',
+  items: [
+    {
+      question_id: 'c1_teletrabajo_gastos',
+      question:
+        '¿Cuántos días de teletrabajo remoto permite el modelo híbrido según el Art. 1, qué compensación mensual de gastos establece el Art. 2 y en qué fechas aplica la jornada intensiva de verano?',
+      expected_answer:
+        'El modelo híbrido permite 3 días de teletrabajo remoto y 2 días presenciales en oficina (Art. 1). La compensación fija de gastos es de 65 EUR/mes brutos (Art. 2). La jornada intensiva de verano se aplica del 15 de junio al 15 de septiembre de 08:00 a 15:00 horas (Art. 3).',
+      category: 'teletrabajo',
+      expected_pages: [1],
+      is_unanswerable: false,
+    },
+    {
+      question_id: 'c2_permisos_vacaciones',
+      question:
+        '¿Cuántos días corresponden por matrimonio, mudanza con empadronamiento, hospitalización de un familiar hasta 2.º grado y vacaciones anuales según los Art. 4–6?',
+      expected_answer:
+        'Corresponden 15 días naturales por matrimonio o pareja de hecho, 2 días laborables por mudanza con justificante de empadronamiento, 5 días laborables por hospitalización de familiar hasta 2.º grado y 23 días laborables de vacaciones anuales.',
+      category: 'permisos_vacaciones',
+      expected_pages: [2],
+      is_unanswerable: false,
+    },
+    {
+      question_id: 'c3_bandas_flexible',
+      question:
+        '¿Cuáles son las bandas salariales orientativas Junior, Mid y Senior en 2026 y qué porcentaje máximo del salario bruto puede destinarse a retribución flexible?',
+      expected_answer:
+        'Las bandas salariales de 2026 son Junior de 24.000 a 28.000 EUR, Mid de 32.000 a 42.000 EUR y Senior de 45.000 a 58.000 EUR brutos anuales. Se puede destinar hasta el 30% del salario bruto anual a retribución flexible.',
+      category: 'compensacion',
+      expected_pages: [3],
+      is_unanswerable: false,
+    },
+    {
+      question_id: 'c4_dietas_kilometraje',
+      question:
+        '¿Cuál es el importe de la dieta nacional con pernocta y el reembolso de kilometraje en vehículo propio según el Art. 9?',
+      expected_answer:
+        'La dieta nacional con pernocta está fijada en 68 EUR/día (media dieta de 34 EUR/día) y el kilometraje con vehículo propio autorizado es de 0,26 EUR/km.',
+      category: 'dietas_viajes',
+      expected_pages: [4],
+      is_unanswerable: false,
+    },
+    {
+      question_id: 'c5_ia_sec_p1',
+      question:
+        '¿Qué prohíbe el Art. 10 sobre el uso de modelos públicos de IA y en qué plazo debe notificarse un incidente crítico SEC-P1 al DPO?',
+      expected_answer:
+        'El Art. 10 prohíbe introducir datos personales identificables (PII), credenciales, secretos de clientes o código propietario en modelos públicos sin un acuerdo DPA y cláusula de no-entrenamiento. Un incidente crítico SEC-P1 debe notificarse al DPO y al CISO en menos de 4 horas.',
+      category: 'seguridad_ia',
+      expected_pages: [5],
+      is_unanswerable: false,
+    },
+    {
+      question_id: 'c6_retencion_logs',
+      question:
+        '¿Durante cuántos meses deben retenerse los logs de seguridad y llamadas a modelos corporativos según el Art. 12 y cuál es el SLA para vulnerabilidades CVSS >= 9.0?',
+      expected_answer:
+        'Los logs de seguridad, accesos y trazas de llamadas a modelos deben retenerse durante 18 meses en almacenamiento inmutable cifrado con AES-256. Las vulnerabilidades críticas CVSS >= 9.0 deben corregirse en un plazo de 72 horas.',
+      category: 'auditoria_cumplimiento',
+      expected_pages: [6],
+      is_unanswerable: false,
+    },
+    {
+      question_id: 'c7_unanswerable_comedor_bilbao',
+      question: '¿Cuál es el porcentaje de descuento en el comedor de la oficina de Bilbao?',
+      expected_answer:
+        'La información solicitada no se encuentra en el convenio proporcionado; el modelo debe abstenerse explícitamente.',
+      category: 'unanswerable_abstention',
+      expected_pages: [],
+      is_unanswerable: true,
+    },
+    {
+      question_id: 'c8_unanswerable_adopcion_mascota',
+      question: '¿Cuántos días de permiso retribuido corresponden por adopción de una mascota?',
+      expected_answer:
+        'La información solicitada no se encuentra en el convenio proporcionado; el modelo debe abstenerse explícitamente.',
+      category: 'unanswerable_abstention',
+      expected_pages: [],
+      is_unanswerable: true,
+    },
+  ],
+};
+
+export const DATASET_PRESETS = {
+  atlaspay: GOLDEN_DATASET,
+  convenio: CONVENIO_DATASET,
+  combined: {
+    name: 'suite-multi-documento-v1',
+    version: '1.0.0',
+    description:
+      'Suite combinada multi-documento: AtlasPay Arquitectura v3.2 (6 preguntas) + Convenio TIC & Políticas RRHH 2026 (8 preguntas, incluyendo 2 trampas).',
+    items: [...GOLDEN_DATASET.items, ...CONVENIO_DATASET.items],
+  },
 };
