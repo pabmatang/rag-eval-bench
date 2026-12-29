@@ -117,6 +117,7 @@ export function ResultsPage({
   const [hallucinationFilter, setHallucinationFilter] = useState<'all' | 'only' | 'grounded'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
+  const [latencyScale, setLatencyScale] = useState<'linear' | 'log'>('linear');
 
   const effectiveRunId = selectedRunId ?? runs[0]?.id ?? null;
 
@@ -646,13 +647,39 @@ export function ResultsPage({
 
             {/* BarChart: Latencia media vs P95 */}
             <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-card">
-              <div className="mb-4">
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Latencia media vs. P95 (ms)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Tiempo de respuesta extremo a extremo incluyendo retrieval híbrido y generación.
-                </p>
+              <div className="mb-4 flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Latencia media vs. P95 (ms)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Tiempo de respuesta extremo a extremo incluyendo retrieval híbrido y generación.
+                  </p>
+                </div>
+                <div className="inline-flex shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-medium">
+                  <button
+                    type="button"
+                    onClick={() => setLatencyScale('linear')}
+                    className={`rounded-md px-2 py-0.5 transition ${
+                      latencyScale === 'linear'
+                        ? 'bg-white text-brand-700 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Lineal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLatencyScale('log')}
+                    className={`rounded-md px-2 py-0.5 transition ${
+                      latencyScale === 'log'
+                        ? 'bg-white text-brand-700 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Log
+                  </button>
+                </div>
               </div>
               <div className={rotateXAxis ? 'h-[350px] w-full' : 'h-[310px] w-full'}>
                 <ResponsiveContainer width="100%" height="100%">
@@ -670,6 +697,9 @@ export function ResultsPage({
                       tick={{ fontSize: 11, fill: xTickColor }}
                     />
                     <YAxis
+                      scale={latencyScale}
+                      domain={latencyScale === 'log' ? [50, 'auto'] : [0, 'auto']}
+                      allowDataOverflow={false}
                       tickFormatter={(v) => `${v}`}
                       tick={{ fontSize: 11, fill: tickColor }}
                     />
@@ -724,8 +754,8 @@ export function ResultsPage({
                     <tr key={`${s.provider}::${s.model_id}`} className="transition hover:bg-slate-50/70">
                       <td className="px-4 py-3">
                         <div className="flex flex-col gap-1">
-                          <span className="font-semibold text-slate-900 whitespace-nowrap">
-                            {s.model_id}
+                          <span className="font-semibold text-slate-900 whitespace-nowrap" title={s.model_id}>
+                            {formatShortModel(s.model_id)}
                           </span>
                           <div className="flex items-center gap-1.5">
                             <ProviderBadge provider={s.provider} />
@@ -906,7 +936,10 @@ export function ResultsPage({
                                   Error
                                 </span>
                               ) : (
-                                <HallucinationBadge detected={row.hallucination_detected} />
+                                <HallucinationBadge
+                                  detected={row.hallucination_detected}
+                                  falseAbstention={row.abstained && !row.is_unanswerable}
+                                />
                               )}
                             </td>
                             <td className="px-3 py-3 text-right">

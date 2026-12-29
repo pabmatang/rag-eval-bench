@@ -76,12 +76,26 @@ export function ScorePill({
   );
 }
 
-export function HallucinationBadge({ detected }: { detected: boolean }) {
+export function HallucinationBadge({
+  detected,
+  falseAbstention = false,
+}: {
+  detected: boolean;
+  falseAbstention?: boolean;
+}) {
   if (detected) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-inset ring-rose-600/20">
         <ShieldAlert className="h-3.5 w-3.5" />
         Alucinación
+      </span>
+    );
+  }
+  if (falseAbstention) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20">
+        <AlertTriangle className="h-3.5 w-3.5" />
+        Falsa abstención
       </span>
     );
   }

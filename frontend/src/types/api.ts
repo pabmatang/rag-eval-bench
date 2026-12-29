@@ -12,6 +12,7 @@ export interface HealthResponse {
   default_model: string;
   embedding_provider: ProviderType;
   embedding_model: string;
+  active_real_models?: number;
 }
 
 export interface DocumentResponse {

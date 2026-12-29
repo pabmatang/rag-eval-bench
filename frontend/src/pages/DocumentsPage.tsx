@@ -402,7 +402,16 @@ export function DocumentsPage({ documents, loading, error, onRefresh }: Document
                             Chunks
                           </button>
 
-                          {isConfirming ? (
+                          {['sample_architecture.pdf', 'convenio_tic_rrhh_2026.pdf'].includes(
+                            doc.filename.toLowerCase()
+                          ) ? (
+                            <span
+                              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-500"
+                              title="Documento corporativo base protegido en la demo pública"
+                            >
+                              Demo base
+                            </span>
+                          ) : isConfirming ? (
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"

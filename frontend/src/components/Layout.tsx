@@ -310,8 +310,16 @@ export function Layout({
                         : 'SQLite local'
                       : 'DB Off'}
                 </span>
-                <span className="hidden rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-700 xl:inline-flex">
-                  LLM: {health.llm_provider}
+                <span
+                  className={`hidden rounded-full border px-2 py-0.5 text-[11px] font-medium xl:inline-flex ${
+                    (health.active_real_models ?? 0) > 0
+                      ? 'border-emerald-200 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                      : 'border-brand-200 bg-brand-100 text-brand-700 dark:border-indigo-500/30 dark:bg-indigo-500/20 dark:text-indigo-200'
+                  }`}
+                >
+                  {(health.active_real_models ?? 0) > 0
+                    ? `LLM: live (${health.active_real_models} reales)`
+                    : `LLM: ${health.llm_provider}`}
                 </span>
               </div>
             ) : healthError ? (

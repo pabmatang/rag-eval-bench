@@ -60,7 +60,24 @@ export function formatDateTime(iso: string | null | undefined): string {
   });
 }
 
+const FRIENDLY_MODEL_NAMES: Record<string, string> = {
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast': 'Llama 3.3 70B · Workers AI',
+  '@cf/meta/llama-3.1-8b-instruct-fast': 'Llama 3.1 8B · Workers AI',
+  'qwen/qwen3.8-27b': 'Qwen 3.8 27B · Groq',
+  'openai/gpt-oss-120b': 'GPT-OSS 120B · Groq',
+  'gemini-3.5-flash-lite': 'Gemini Flash-Lite · Google',
+  'gemini-flash-lite-latest': 'Gemini Flash-Lite · Google',
+  'gpt-4o-mini': 'GPT-4o mini · OpenAI',
+  'gpt-4o': 'GPT-4o · OpenAI',
+  'llama3.2:3b': 'Llama 3.2 3B · Ollama',
+  'qwen2.5:7b': 'Qwen 2.5 7B · Ollama',
+  'mock-rag-pro': 'Mock RAG Pro',
+  'mock-rag-fast': 'Mock RAG Fast',
+  'mock-local-llama': 'Mock Local Llama',
+};
+
 export function formatShortModel(modelId: string): string {
+  if (FRIENDLY_MODEL_NAMES[modelId]) return FRIENDLY_MODEL_NAMES[modelId];
   const parts = modelId.split('/');
   return parts[parts.length - 1] || modelId;
 }

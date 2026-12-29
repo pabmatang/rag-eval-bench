@@ -31,6 +31,7 @@ import {
   formatMonthlyCost,
   formatNumber,
   formatPercent,
+  formatShortModel,
   formatUsd,
   getSearchModeLabel,
 } from '../utils/format';
@@ -221,7 +222,7 @@ export function CopilotPage({ documents, models, onGoToDocuments }: CopilotPageP
                       key={`${m.provider}::${m.model_id}`}
                       value={`${m.provider}::${m.model_id}`}
                     >
-                      {m.display_name} ({m.provider})
+                      {formatShortModel(m.model_id)}
                     </option>
                   ))}
               </select>
@@ -403,7 +404,7 @@ export function CopilotPage({ documents, models, onGoToDocuments }: CopilotPageP
                               <Sparkles className="h-3.5 w-3.5" />
                             </div>
                             <span className="text-xs font-semibold text-slate-900">
-                              {res.model_id}
+                              {formatShortModel(res.model_id)}
                             </span>
                             <ProviderBadge provider={res.provider} />
                             <SearchModeBadge mode={res.search_mode} />
