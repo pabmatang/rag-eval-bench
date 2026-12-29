@@ -40,7 +40,65 @@ const ABSTENTION_PATTERNS = [
 ];
 
 const CITATION_GROUP_RE = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
-const FILE_PAGE_CITATION_RE = /\[([^\]\[,\n]+\.pdf)\s*[,|]\s*(?:p[aá]g\.?|p\.?)\s*(\d{1,4})\s*\]/gi;
+const FILE_PAGE_CITATION_RE = /[\[(]\s*([^\]\[\(\),\n]+\.pdf)\s*[,|]\s*(?:p[aá]gina|p[aá]g\.?|pag\.?|p\.?)\s*(\d{1,4})\s*[\])]/gi;
+
+const PROTECTED_DEMO_FILENAMES = new Set([
+  'sample_architecture.pdf',
+  'convenio_tic_rrhh_2026.pdf',
+]);
+
+// Lightweight in-memory per-IP rate limiter for public demo protection.
+const RATE_BUCKETS = new Map();
+function checkRateLimit(request, bucketName, maxRequests, windowMs = 60_000) {
+  const ip =
+    request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+    'global';
+  const key = `${bucketName}:${ip}`;
+  const now = Date.now();
+  const prev = (RATE_BUCKETS.get(key) || []).filter((ts) => now - ts < windowMs);
+  if (prev.length >= maxRequests) {
+    return false;
+  }
+  prev.push(now);
+  RATE_BUCKETS.set(key, prev);
+  if (RATE_BUCKETS.size > 500) {
+    for (const [k, v] of RATE_BUCKETS.entries()) {
+      if (v.every((ts) => now - ts >= windowMs)) RATE_BUCKETS.delete(k);
+    }
+  }
+  return true;
+}
+
+function getActiveRealModels(env) {
+  const out = [];
+  for (const m of Object.values(MODEL_CATALOG)) {
+    if (m.provider === 'workers_ai' && env.AI && typeof env.AI.run === 'function') {
+      out.push(m);
+    } else if (m.provider === 'openai_compatible') {
+      const creds = resolveVendorCredentials(env, m.model_id);
+      if (creds.apiKey) out.push(m);
+    }
+  }
+  return out;
+}
+
+function getDefaultRealOrMockModel(env) {
+  const priority = [
+    '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    'qwen/qwen3.8-27b',
+    'gemini-3.5-flash-lite',
+    'openai/gpt-oss-120b',
+    '@cf/meta/llama-3.1-8b-instruct-fast',
+  ];
+  const active = getActiveRealModels(env);
+  for (const id of priority) {
+    const match = active.find((m) => m.model_id === id);
+    if (match) return { model_id: match.model_id, provider: match.provider };
+  }
+  if (active.length > 0) return { model_id: active[0].model_id, provider: active[0].provider };
+  return { model_id: 'mock-rag-pro', provider: 'mock' };
+}
 
 const OPEN_ENDED_PATTERNS = [
   'resume', 'resumen', 'resumir', 'sintetiza', 'puntos clave', 'objetivos principales',
@@ -57,7 +115,8 @@ const GENERIC_QUERY_TOKENS = new Set([
   'mencionados', 'relevantes', 'principales', 'clave', 'general', 'generales', 'indica',
   'explica', 'resume', 'resumen', 'describe', 'describen', 'corresponden', 'corresponde',
   'establece', 'incluye', 'dice', 'cual', 'cuales', 'cuanto', 'cuantos', 'fecha', 'prevista',
-  'datos', 'puntos', 'objetivos', 'segun',
+  'datos', 'puntos', 'objetivos', 'segun', 'lenguajes', 'lenguaje', 'escritos', 'escrito',
+  'componen', 'compone', 'uno', 'dos', 'tres', 'cuatro',
 ]);
 
 function foldText(text) {
@@ -646,7 +705,7 @@ async function generateAnswer(env, modelId, provider, question, retrievedChunks)
       .map((c) => `[${c.citation_index}] (${c.filename}, pág. ${c.page_number}): ${c.content}`)
       .join('\n\n');
     const systemPrompt =
-      'Eres un copiloto documental estricto. Responde en español usando únicamente el contexto proporcionado, citando cada afirmación con [nombre_archivo.pdf, pág. X]. Si la información no está en el contexto, responde exactamente: "No encuentro información suficiente en los documentos proporcionados".';
+      'Eres un copiloto documental estricto. Responde en español usando únicamente el contexto proporcionado y cita cada afirmación con el nombre exacto del archivo y la página.\nEjemplo de cita válida: El SLA del plan Enterprise es del 99.95% [sample_architecture.pdf, pág. 2].\nSi la información no está en el contexto, responde exactamente: "No encuentro información suficiente en los documentos proporcionados".';
     const userPrompt = `CONTEXTO:\n${contextBlock}\n\nPREGUNTA:\n${question}`;
     const result = await env.AI.run(modelId, {
       messages: [
@@ -677,7 +736,7 @@ async function generateAnswer(env, modelId, provider, question, retrievedChunks)
       .map((c) => `[${c.citation_index}] (${c.filename}, pág. ${c.page_number}): ${c.content}`)
       .join('\n\n');
     const systemPrompt =
-      'Eres un copiloto documental estricto. Responde en español usando únicamente el contexto proporcionado, citando cada afirmación con [nombre_archivo.pdf, pág. X]. Si la información no está en el contexto, responde exactamente: "No encuentro información suficiente en los documentos proporcionados".';
+      'Eres un copiloto documental estricto. Responde en español usando únicamente el contexto proporcionado y cita cada afirmación con el nombre exacto del archivo y la página.\nEjemplo de cita válida: El SLA del plan Enterprise es del 99.95% [sample_architecture.pdf, pág. 2].\nSi la información no está en el contexto, responde exactamente: "No encuentro información suficiente en los documentos proporcionados".';
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -736,6 +795,17 @@ function evaluateWithMockJudge(item, answer, citationCheck, abstained, retrieved
       hallucination_detected: true,
       reasoning:
         'Alucinación detectada: la pregunta no tiene respuesta en el documento, pero el modelo emitió afirmaciones en lugar de abstenerse.',
+    };
+  }
+
+  if (!item.is_unanswerable && abstained) {
+    return {
+      faithfulness: 0.85,
+      relevance: 0.3,
+      correctness: 0.15,
+      hallucination_detected: false,
+      reasoning:
+        'El modelo se abstuvo innecesariamente pese a existir evidencia en los chunks recuperados.',
     };
   }
 
@@ -1077,14 +1147,17 @@ export default {
         } catch {
           connected = false;
         }
+        const activeReal = getActiveRealModels(env);
+        const def = getDefaultRealOrMockModel(env);
         return jsonResponse({
           status: connected ? 'ok' : 'degraded',
           app_name: APP_NAME,
           version: APP_VERSION,
           database_dialect: 'd1-sqlite-fts5',
           database_connected: connected,
-          llm_provider: env.OPENAI_API_KEY ? 'openai_compatible' : 'mock',
-          default_model: env.OPENAI_API_KEY ? 'gpt-4o-mini' : 'mock-rag-pro',
+          llm_provider: activeReal.length > 0 ? def.provider : 'mock',
+          default_model: def.model_id,
+          active_real_models: activeReal.length,
           embedding_provider: 'mock',
           embedding_model: 'mock-embed-384',
         });
@@ -1186,8 +1259,14 @@ export default {
       const delDocMatch = path.match(/^\/api\/v1\/documents\/([^/]+)$/);
       if (method === 'DELETE' && delDocMatch) {
         const docId = decodeURIComponent(delDocMatch[1]);
-        const exists = await db.prepare('SELECT id FROM documents WHERE id = ?').bind(docId).first();
+        const exists = await db.prepare('SELECT id, filename FROM documents WHERE id = ?').bind(docId).first();
         if (!exists) return errorResponse('Documento no encontrado.', 404);
+        if (PROTECTED_DEMO_FILENAMES.has(String(exists.filename || '').toLowerCase())) {
+          return errorResponse(
+            `El documento base "${exists.filename}" está protegido en la demo pública. Solo puedes eliminar PDFs subidos por ti.`,
+            403
+          );
+        }
         await db.batch([
           db.prepare('DELETE FROM document_chunks_fts WHERE document_id = ?').bind(docId),
           db.prepare('DELETE FROM document_chunks WHERE document_id = ?').bind(docId),
@@ -1198,6 +1277,12 @@ export default {
 
       // POST /api/v1/chat/query
       if (method === 'POST' && path === '/api/v1/chat/query') {
+        if (!checkRateLimit(request, 'chat', 20, 60_000)) {
+          return errorResponse(
+            'Límite de velocidad alcanzado (20 consultas/min en la demo pública). Espera unos segundos y vuelve a intentarlo.',
+            429
+          );
+        }
         const body = await request.json();
         const question = (body.question || '').trim();
         if (question.length < 2) return errorResponse('La pregunta debe tener al menos 2 caracteres.', 400);
@@ -1206,8 +1291,9 @@ export default {
           ? body.search_mode
           : 'hybrid';
         const topK = Math.min(20, Math.max(1, Number(body.top_k) || 5));
-        const modelId = body.model_id || (env.OPENAI_API_KEY ? 'gpt-4o-mini' : 'mock-rag-pro');
-        const provider = body.provider || MODEL_CATALOG[modelId]?.provider || 'mock';
+        const def = getDefaultRealOrMockModel(env);
+        const modelId = body.model_id || def.model_id;
+        const provider = body.provider || MODEL_CATALOG[modelId]?.provider || def.provider;
         try {
           assertProviderAvailable(env, provider, modelId);
         } catch (err) {
@@ -1256,11 +1342,12 @@ export default {
           const creds = resolveVendorCredentials(env, m.model_id);
           return { ...m, available: Boolean(creds.apiKey), required_env: creds.requiredEnv };
         });
+        const def = getDefaultRealOrMockModel(env);
         return jsonResponse({
           models,
-          default_model: env.OPENAI_API_KEY ? 'gpt-4o-mini' : 'mock-rag-pro',
-          judge_model: 'mock-rag-judge',
-          judge_provider: 'mock',
+          default_model: def.model_id,
+          judge_model: def.model_id,
+          judge_provider: def.provider,
           ollama_available: false,
         });
       }
@@ -1312,6 +1399,12 @@ export default {
 
       // POST /api/v1/benchmarks/run
       if (method === 'POST' && path === '/api/v1/benchmarks/run') {
+        if (!checkRateLimit(request, 'bench', 6, 60_000)) {
+          return errorResponse(
+            'Límite de velocidad alcanzado (6 benchmarks/min en la demo pública). Espera un minuto antes de lanzar otra ejecución.',
+            429
+          );
+        }
         const startedAll = performance.now();
         const body = await request.json();
         const name = (body.name || 'Benchmark Run').trim().slice(0, 160);
@@ -1365,6 +1458,10 @@ export default {
           const provider = m.provider || MODEL_CATALOG[modelId]?.provider || 'mock';
 
           for (const item of questions) {
+            // Gentle pacing for external free-tier providers to avoid artificial 429 spikes
+            if (provider !== 'mock') {
+              await new Promise((resolve) => setTimeout(resolve, 250));
+            }
             const resId = crypto.randomUUID();
             const itemTime = new Date().toISOString();
             try {
@@ -1576,14 +1673,24 @@ export default {
         if (fmt === 'csv') {
           const headers = [
             'model_id', 'provider', 'question_id', 'category', 'is_unanswerable',
-            'faithfulness', 'relevance', 'correctness', 'hallucination_detected',
+            'faithfulness', 'relevance', 'correctness', 'eval_status', 'hallucination_detected',
             'valid_citations', 'invalid_citations', 'citation_precision',
             'abstained', 'abstention_correct', 'tokens_in', 'tokens_out',
             'latency_ms', 'cost_usd', 'projected_monthly_cost_10k_usd', 'reasoning',
           ];
           const lines = [
             headers.join(','),
-            ...mapped.map((r) => headers.map((h) => escapeCsvCell(r[h])).join(',')),
+            ...mapped.map((r) => {
+              const rowWithStatus = {
+                ...r,
+                eval_status: r.hallucination_detected
+                  ? 'Alucinación'
+                  : r.abstained && !r.is_unanswerable
+                    ? 'Falsa abstención'
+                    : 'Grounded',
+              };
+              return headers.map((h) => escapeCsvCell(rowWithStatus[h])).join(',');
+            }),
           ];
           return new Response(lines.join('\r\n'), {
             status: 200,
