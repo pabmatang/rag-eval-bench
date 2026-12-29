@@ -189,9 +189,11 @@ export function BenchmarksPage({
     setShowAddQuestion(false);
   };
 
+  const availableModels = useMemo(() => models.filter((m) => m.available), [models]);
+
   const selectedModelsList = useMemo(() => {
-    return models.filter((m) => selectedModelKeys.includes(modelKey(m)));
-  }, [models, selectedModelKeys]);
+    return availableModels.filter((m) => selectedModelKeys.includes(modelKey(m)));
+  }, [availableModels, selectedModelKeys]);
 
   const totalEvaluations = selectedModelsList.length * datasetItems.length;
 
@@ -370,10 +372,9 @@ export function BenchmarksPage({
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
             >
               <option value="">Automático (según configuración del backend)</option>
-              {models.map((m) => (
-                <option key={modelKey(m)} value={modelKey(m)} disabled={!m.available}>
-                  {m.display_name} — {m.provider}{' '}
-                  {m.available ? '' : `(requiere ${m.required_env || 'API key'})`}
+              {availableModels.map((m) => (
+                <option key={modelKey(m)} value={modelKey(m)}>
+                  {m.display_name} — {m.provider}
                 </option>
               ))}
             </select>
@@ -463,26 +464,19 @@ export function BenchmarksPage({
           />
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {models.map((m) => {
+            {availableModels.map((m) => {
               const key = modelKey(m);
-              const selected = selectedModelKeys.includes(key) && m.available;
+              const selected = selectedModelKeys.includes(key);
               return (
                 <button
                   key={key}
                   type="button"
-                  disabled={!m.available}
                   onClick={() => toggleModel(m)}
-                  title={
-                    m.available
-                      ? m.description
-                      : `No activo: configura ${m.required_env || 'la API key'} para habilitar este modelo.`
-                  }
+                  title={m.description}
                   className={`flex flex-col justify-between rounded-xl border p-4 text-left transition ${
-                    !m.available
-                      ? 'cursor-not-allowed border-dashed border-slate-200 bg-slate-50/70 opacity-60 dark:border-slate-700 dark:bg-slate-900/40'
-                      : selected
-                        ? 'border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/15'
-                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50'
+                    selected
+                      ? 'border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/15'
+                      : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50'
                   }`}
                 >
                   <div>

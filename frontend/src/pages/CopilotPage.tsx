@@ -214,15 +214,16 @@ export function CopilotPage({ documents, models, onGoToDocuments }: CopilotPageP
                 className="max-w-[240px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
               >
                 <option value="">Modelo por defecto del servidor</option>
-                {models.map((m) => (
-                  <option
-                    key={`${m.provider}::${m.model_id}`}
-                    value={`${m.provider}::${m.model_id}`}
-                    disabled={!m.available}
-                  >
-                    {m.display_name} ({m.provider}){m.available ? '' : ` — requiere ${m.required_env || 'API key'}`}
-                  </option>
-                ))}
+                {models
+                  .filter((m) => m.available)
+                  .map((m) => (
+                    <option
+                      key={`${m.provider}::${m.model_id}`}
+                      value={`${m.provider}::${m.model_id}`}
+                    >
+                      {m.display_name} ({m.provider})
+                    </option>
+                  ))}
               </select>
             </label>
 
