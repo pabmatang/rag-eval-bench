@@ -463,7 +463,7 @@ class MockProvider(LLMProvider):
             exact_ctx_hits == 0
             or (best_coverage < 0.25 and global_coverage < 0.36)
             or (len(q_eval) <= 7 and len(completely_missing) >= 2 and missing_ratio >= 0.35)
-            or (len(completely_missing) >= 3 and missing_ratio >= 0.30)
+            or (len(completely_missing) >= 3 and missing_ratio >= 0.40)
         ):
             return (
                 "I cannot find sufficient information in the provided context to answer "

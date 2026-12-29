@@ -491,7 +491,7 @@ function synthesizeMockAnswer(question, retrievedChunks, modelId) {
       exactCtxHits.length === 0 ||
       coverage < 0.36 ||
       (qTokens.size <= 7 && missingCompletely.length >= 2 && missingRatio >= 0.35) ||
-      (missingCompletely.length >= 3 && missingRatio >= 0.30)
+      (missingCompletely.length >= 3 && missingRatio >= 0.40)
     ))
   ) {
     const answer =
