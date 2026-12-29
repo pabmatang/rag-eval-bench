@@ -8,7 +8,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 
-from sqlalchemy import func, select, text
+from sqlalchemy import Float, bindparam, cast, func, literal_column, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -201,13 +201,14 @@ async def _pg_vector_search(
 ) -> list[CandidateRecord]:
     """PostgreSQL pgvector cosine similarity search."""
     qvec_literal = "[" + ",".join(f"{float(v):.8f}" for v in query_vec) + "]"
-    distance = text("document_chunks.embedding <=> CAST(:qvec AS vector)").bindparams(
-        qvec=qvec_literal
-    )
+    from pgvector.sqlalchemy import Vector
+
+    qvec_param = cast(bindparam("qvec", value=qvec_literal), Vector(len(query_vec)))
+    distance = DocumentChunk.embedding.op("<=>", return_type=Float())(qvec_param)
     stmt = (
         select(DocumentChunk, Document.filename, distance.label("distance"))
         .join(Document, Document.id == DocumentChunk.document_id)
-        .order_by(text("distance ASC"))
+        .order_by(literal_column("distance").asc())
         .limit(limit)
     )
     if document_ids:
