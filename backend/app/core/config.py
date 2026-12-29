@@ -6,10 +6,10 @@ import json
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ProviderLiteral = Literal["mock", "ollama", "openai_compatible"]
 
@@ -194,7 +194,7 @@ class Settings(BaseSettings):
     JUDGE_PROVIDER: ProviderLiteral = "mock"
 
     OLLAMA_BASE_URL: str = "http://localhost:11434"
-    OLLAMA_MODELS: list[str] = ["llama3.2:3b", "qwen2.5:7b"]
+    OLLAMA_MODELS: Annotated[list[str], NoDecode] = ["llama3.2:3b", "qwen2.5:7b"]
 
     OPENAI_API_BASE: str = "https://api.openai.com/v1"
     OPENAI_API_KEY: str = ""
@@ -215,7 +215,7 @@ class Settings(BaseSettings):
     MAX_UPLOAD_MB: int = 25
     AUTO_SEED_SAMPLES: bool = True
 
-    CORS_ORIGINS: list[str] = [
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = [
         "http://localhost:5173",
         "http://localhost:3000",
         "http://localhost",

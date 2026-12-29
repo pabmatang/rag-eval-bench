@@ -200,11 +200,14 @@ async def _pg_vector_search(
     limit: int,
 ) -> list[CandidateRecord]:
     """PostgreSQL pgvector cosine similarity search."""
-    distance = DocumentChunk.embedding.cosine_distance(query_vec)
+    qvec_literal = "[" + ",".join(f"{float(v):.8f}" for v in query_vec) + "]"
+    distance = text("document_chunks.embedding <=> CAST(:qvec AS vector)").bindparams(
+        qvec=qvec_literal
+    )
     stmt = (
         select(DocumentChunk, Document.filename, distance.label("distance"))
         .join(Document, Document.id == DocumentChunk.document_id)
-        .order_by(distance.asc())
+        .order_by(text("distance ASC"))
         .limit(limit)
     )
     if document_ids:
