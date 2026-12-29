@@ -79,8 +79,8 @@ async def test_mock_provider_distinct_profiles_and_citations() -> None:
     assert fast.latency_ms < pro.latency_ms < local.latency_ms
     assert pro.tokens_in > 0 and pro.tokens_out > 0
     assert fast.provider == "mock"
-    assert "[1]" in pro.text
-    assert "[1]" in fast.text
+    assert "[sample_architecture.pdf, pág. 2]" in pro.text
+    assert "[sample_architecture.pdf, pág. 2]" in fast.text
     assert "99.95%" in pro.text
 
     # Deterministic repeatability
@@ -347,11 +347,34 @@ async def test_http_embedding_providers_with_mock_transport(
 
 
 def test_get_llm_provider_factory_and_invalid(test_settings: Settings) -> None:
-    """Factory creates valid providers and rejects unknown provider names."""
+    """Factory creates valid providers, routes OpenAI/Gemini/Groq, and rejects unknown names."""
     assert isinstance(get_llm_provider("mock", test_settings), MockProvider)
     assert isinstance(get_llm_provider("ollama", test_settings), OllamaProvider)
     assert isinstance(
         get_llm_provider("openai_compatible", test_settings), OpenAICompatibleProvider
     )
+
+    cfg = Settings(
+        OPENAI_API_KEY="sk-openai",
+        OPENAI_API_BASE="https://api.openai.com/v1",
+        GEMINI_API_KEY="AIza-gemini",
+        GEMINI_API_BASE="https://generativelanguage.googleapis.com/v1beta/openai",
+        GROQ_API_KEY="gsk-groq",
+        GROQ_API_BASE="https://api.groq.com/openai/v1",
+    )
+    openai_p = get_llm_provider("openai_compatible", cfg, model_id="gpt-4o-mini")
+    assert isinstance(openai_p, OpenAICompatibleProvider)
+    assert openai_p.api_key == "sk-openai"
+
+    gemini_p = get_llm_provider("openai_compatible", cfg, model_id="gemini-2.5-flash")
+    assert isinstance(gemini_p, OpenAICompatibleProvider)
+    assert gemini_p.api_key == "AIza-gemini"
+    assert "generativelanguage.googleapis.com" in gemini_p.api_base
+
+    groq_p = get_llm_provider("openai_compatible", cfg, model_id="llama-3.3-70b-versatile")
+    assert isinstance(groq_p, OpenAICompatibleProvider)
+    assert groq_p.api_key == "gsk-groq"
+    assert "api.groq.com" in groq_p.api_base
+
     with pytest.raises(ValueError, match="Unsupported LLM provider"):
         get_llm_provider("unknown_provider", test_settings)

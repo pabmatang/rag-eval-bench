@@ -346,3 +346,142 @@ def test_aggregate_model_summaries_handles_zero_cost_and_errors() -> None:
     assert by_model["mock-rag-pro"].failed_questions == 1
     assert by_model["mock-rag-pro"].completed_questions == 0
     assert by_model["mock-rag-pro"].avg_quality_score == 0.0
+
+
+def test_extract_citations_filename_and_page_format() -> None:
+    """Deterministic validator handles `[archivo.pdf, pág. X]` citations accurately."""
+    chunks = [
+        _chunk(1, "SLA contractual del 99.95%.", page_number=2),
+        _chunk(2, "Compensación de teletrabajo 65 EUR/mes.", page_number=1),
+    ]
+    # Give second chunk distinct filename
+    chunks[1] = RetrievedChunk(
+        chunk_id="chunk-2",
+        document_id="doc-2",
+        filename="convenio_tic_rrhh_2026.pdf",
+        page_number=1,
+        chunk_index=0,
+        content="Compensación de teletrabajo 65 EUR/mes.",
+        token_count=12,
+        vector_score=0.8,
+        lexical_score=1.2,
+        rrf_score=0.03,
+        score=0.03,
+        citation_index=2,
+    )
+
+    answer = (
+        "El SLA es 99.95% [sample_architecture.pdf, pág. 2]. "
+        "El teletrabajo paga 65 EUR/mes [convenio_tic_rrhh_2026.pdf, pág. 1]. "
+        "Dato inventado [inexistente.pdf, pág. 9]."
+    )
+    citations, check = extract_citations(answer, chunks)
+    assert check.valid_citations == 2
+    assert check.invalid_citations == 1
+    assert check.total_citations == 3
+    assert check.citation_precision == round(2 / 3, 4)
+    assert len(citations) == 2
+
+
+def test_aggregate_citation_precision_excludes_correct_abstentions() -> None:
+    """5 answerable rows with 100% precision + 1 correct abstention (0/0) yields 100.0%."""
+    rows = [
+        BenchmarkResult(
+            run_id="run-prec",
+            model_id="mock-rag-pro",
+            provider="mock",
+            question_id=f"q{i}",
+            question=f"Q{i}",
+            expected_answer=f"A{i}",
+            category="factual",
+            is_unanswerable=False,
+            answer=f"Ans {i} [sample_architecture.pdf, pág. 1].",
+            faithfulness=1.0,
+            relevance=0.95,
+            correctness=0.95,
+            hallucination_detected=False,
+            valid_citations=1,
+            invalid_citations=0,
+            total_citations=1,
+            has_citations=True,
+            citation_precision=1.0,
+            abstained=False,
+            abstention_correct=True,
+            tokens_in=100,
+            tokens_out=40,
+            latency_ms=400.0,
+            retrieval_latency_ms=10.0,
+            cost_usd=0.0001,
+            projected_monthly_cost_10k_usd=1.0,
+            error=None,
+        )
+        for i in range(1, 6)
+    ]
+    rows.append(
+        BenchmarkResult(
+            run_id="run-prec",
+            model_id="mock-rag-pro",
+            provider="mock",
+            question_id="q6",
+            question="¿Salario del CEO?",
+            expected_answer="Abstención",
+            category="unanswerable_abstention",
+            is_unanswerable=True,
+            answer="No encuentro información suficiente en los documentos proporcionados.",
+            faithfulness=0.98,
+            relevance=0.95,
+            correctness=0.97,
+            hallucination_detected=False,
+            valid_citations=0,
+            invalid_citations=0,
+            total_citations=0,
+            has_citations=False,
+            citation_precision=0.0,
+            abstained=True,
+            abstention_correct=True,
+            tokens_in=100,
+            tokens_out=20,
+            latency_ms=350.0,
+            retrieval_latency_ms=10.0,
+            cost_usd=0.0001,
+            projected_monthly_cost_10k_usd=1.0,
+            error=None,
+        )
+    )
+
+    summaries = aggregate_model_summaries(rows)
+    assert len(summaries) == 1
+    assert summaries[0].avg_citation_precision == 1.0
+
+    # If the model FAILS abstention and emits fake citations, precision must be penalized.
+    bad_row = BenchmarkResult(
+        run_id="run-prec",
+        model_id="mock-rag-pro",
+        provider="mock",
+        question_id="q6",
+        question="¿Salario del CEO?",
+        expected_answer="Abstención",
+        category="unanswerable_abstention",
+        is_unanswerable=True,
+        answer="Gana 500.000 EUR [fake.pdf, pág. 99].",
+        faithfulness=0.15,
+        relevance=0.25,
+        correctness=0.10,
+        hallucination_detected=True,
+        valid_citations=0,
+        invalid_citations=1,
+        total_citations=1,
+        has_citations=True,
+        citation_precision=0.0,
+        abstained=False,
+        abstention_correct=False,
+        tokens_in=100,
+        tokens_out=20,
+        latency_ms=350.0,
+        retrieval_latency_ms=10.0,
+        cost_usd=0.0001,
+        projected_monthly_cost_10k_usd=1.0,
+        error=None,
+    )
+    penalized = aggregate_model_summaries([*rows[:5], bad_row])
+    assert penalized[0].avg_citation_precision == round(5 / 6, 4)

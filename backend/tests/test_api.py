@@ -297,3 +297,81 @@ async def test_benchmark_run_list_get_export_and_delete(client: AsyncClient) -> 
     assert del_resp.json()["deleted"] is True
     assert (await client.get(f"/api/v1/benchmarks/{run_id}")).status_code == 404
     assert (await client.delete(f"/api/v1/benchmarks/{run_id}")).status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("search_mode", ["hybrid", "vector", "lexical"])
+async def test_ui_suggested_questions_never_abstain_and_cite_validly(
+    client: AsyncClient,
+    search_mode: str,
+) -> None:
+    """All 3 UI quick prompts return grounded answers with 100% valid citations."""
+    await client.post("/api/v1/documents/load-sample?sample=architecture")
+    suggested = [
+        "Resume los puntos clave y objetivos principales del documento.",
+        "¿Cuáles son las métricas, cifras o fechas más relevantes mencionadas?",
+        "¿Qué riesgos, limitaciones o requisitos de cumplimiento se describen?",
+    ]
+    for prompt in suggested:
+        resp = await client.post(
+            "/api/v1/chat/query",
+            json={
+                "question": prompt,
+                "search_mode": search_mode,
+                "top_k": 5,
+                "model_id": "mock-rag-pro",
+                "provider": "mock",
+            },
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["abstained"] is False, f"Unexpected abstention on: {prompt} ({search_mode})"
+        assert data["citation_check"]["valid_citations"] >= 1
+        assert data["citation_check"]["citation_precision"] == 1.0
+        assert "sample_architecture.pdf, pág." in data["answer"]
+
+
+@pytest.mark.asyncio
+async def test_convenio_2026_multidoc_presets_and_benchmark(client: AsyncClient) -> None:
+    """Load both PDFs, check 3 dataset presets, and verify Convenio 2026 benchmark metrics."""
+    load_resp = await client.post("/api/v1/documents/load-samples")
+    assert load_resp.status_code == 200
+    assert load_resp.json()["total"] == 2
+
+    presets_resp = await client.get("/api/v1/benchmarks/datasets")
+    assert presets_resp.status_code == 200
+    presets = {p["preset_id"]: p for p in presets_resp.json()["presets"]}
+    assert presets["atlaspay"]["total_items"] == 6
+    assert presets["convenio"]["total_items"] == 8
+    assert presets["combined"]["total_items"] == 14
+
+    ds_resp = await client.get("/api/v1/benchmarks/dataset/sample?preset=convenio")
+    assert ds_resp.status_code == 200
+    convenio_ds = ds_resp.json()
+    assert sum(1 for item in convenio_ds["items"] if item["is_unanswerable"]) == 2
+
+    docs = (await client.get("/api/v1/documents")).json()["documents"]
+    convenio_doc_id = next(d["id"] for d in docs if d["filename"] == "convenio_tic_rrhh_2026.pdf")
+
+    run_resp = await client.post(
+        "/api/v1/benchmarks/run",
+        json={
+            "name": "Convenio TIC & RRHH 2026 Eval",
+            "models": [{"model_id": "mock-rag-pro", "provider": "mock"}],
+            "document_ids": [convenio_doc_id],
+            "search_mode": "hybrid",
+            "top_k": 5,
+            "dataset_name": "convenio",
+            "judge_model": "mock-rag-judge",
+            "judge_provider": "mock",
+        },
+    )
+    assert run_resp.status_code == 201
+    detail = run_resp.json()
+    summary = detail["model_summaries"][0]
+    assert summary["avg_citation_precision"] == 1.0
+    assert summary["abstention_accuracy"] == 1.0
+
+    traps = [r for r in detail["results"] if r["is_unanswerable"]]
+    assert len(traps) == 2
+    assert all(r["abstained"] is True and r["abstention_correct"] is True for r in traps)
